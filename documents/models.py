@@ -1,6 +1,6 @@
 from django.db import models
 
-class Documents(models.Model):
+class Document(models.Model):
     title = models.CharField(max_length=255)
     file = models.FileField(upload_to='documents/')
     file_type = models.CharField(max_length=20)
