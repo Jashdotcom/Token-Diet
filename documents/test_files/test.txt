@@ -1,0 +1,3 @@
+Token-Diet is a RAG context compression system.
+
+It retrieves relevant document chunks and reduces unnecessary context before sending information to the language model.
