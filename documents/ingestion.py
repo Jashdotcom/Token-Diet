@@ -1,23 +1,38 @@
-from .chunking.py import chunk_text
-from .models.py import Chunk
-from .services.py import extract_text
+from .chunking import chunk_text
+from .models import Chunk
+from .services import extract_text
 
 def ingest_document(document):
-    text = extract_text(document.file.path)
 
-    chunks = chunk_text(text)
+    document.status = 'processing'
+    document.save(update_fields=["status"])
 
-    Chunk.objects.filter(document=document).delete()
+    try:
+        text = extract_text(document.file.path)
 
-    chunk_objects = [
-        Chunk(
-            document=document,
-            content=content,
-            chunk_index=index,
-            token_count=len(content.split()),
-        )
-        for index, content in enumerate(chunks)
-    ]
-    Chunk.objects.bulk_create(chunk_objects)
+        chunks = chunk_text(text)
 
-    return chunk_objects
+        Chunk.objects.filter(document=document).delete()
+
+        chunk_objects =[
+            Chunk(
+                document=document,
+                content=content,
+                chunk_index=index,
+                token_count=len(content.split()),
+            )
+            for index, content in enumerate(chunks)
+        ]
+        Chunk.objects.bulk_create(chunk_objects)
+
+        document.status = "processed"
+        document.save(update_fields=["status"])
+
+        return chunk_objects
+
+    except Exception:
+        document.status = "failed"
+        document.save(update_fields=["status"])
+        raise
+
+    
