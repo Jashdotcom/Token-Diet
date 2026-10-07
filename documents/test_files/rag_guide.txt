@@ -1,0 +1,17 @@
+Retrieval-Augmented Generation (RAG) is a technique that combines information retrieval with a language model. Instead of relying only on information stored in the model's parameters, RAG retrieves relevant information from an external knowledge source and provides that information as context to the language model.
+
+A typical RAG system first processes documents and divides them into smaller chunks. Each chunk can be converted into a numerical vector called an embedding. Embeddings represent the semantic meaning of text and allow the system to compare pieces of text based on meaning rather than exact keyword matches.
+
+During retrieval, the user's question is also converted into an embedding. The system compares the query embedding with the embeddings of document chunks using a similarity measure such as cosine similarity. The chunks with the highest similarity scores are selected as the context for the language model.
+
+Vector databases are commonly used to store and search embeddings efficiently. They allow a RAG system to search a large collection of document embeddings and quickly retrieve the most relevant chunks.
+
+The retrieved context is then inserted into a prompt together with the user's question. The language model uses this context to generate an answer. A good RAG system should use relevant context and avoid generating information that is not supported by the retrieved documents.
+
+Context compression can reduce the amount of information sent to the language model. A compression system can remove chunks that have low relevance to the user's question and remove chunks that contain information already represented by other retrieved chunks.
+
+Reducing the context can lower the number of tokens sent to the language model. Fewer tokens can reduce cost and potentially improve latency. However, excessive compression can remove important information and reduce answer quality.
+
+For this reason, a RAG compression system should be evaluated using multiple metrics. Useful metrics include the number of input tokens, compression ratio, token reduction, response latency, and answer quality.
+
+Token-Diet is designed around this idea. It retrieves relevant document chunks, compresses unnecessary context, and then sends the compressed context to a language model. The goal is to reduce token usage while maintaining useful answer quality.

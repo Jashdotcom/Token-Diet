@@ -34,4 +34,4 @@ def retrieve_chunks(query, top_k=5):
             reverse=True
         )
 
-        return results[:top_k]
+    return results[:top_k]
