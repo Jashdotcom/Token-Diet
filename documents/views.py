@@ -17,3 +17,7 @@ class DocumentUploadView(generics.CreateAPIView):
 class DocumentListView(generics.ListAPIView):
     queryset = Document.objects.all()
     serializer_class = DocumentSerializer
+
+class DocumentDetailView(generics.RetrieveAPIView):
+    queryset = Document.objects.all()
+    serializer_class = DocumentSerializer
