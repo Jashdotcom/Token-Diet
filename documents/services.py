@@ -15,7 +15,7 @@ def extract_text(file_path):
     if extension == ".docx":
         return extract_docx(file_path)
 
-    raise valueError(f"Unsupported file type: {extension}")
+    raise ValueError(f"Unsupported file type: {extension}")
 
 def extract_pdf(file_path):
     reader = PdfReader(file_path)

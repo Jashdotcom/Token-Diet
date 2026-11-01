@@ -1,24 +1,15 @@
-from django.shortcuts import render
-from rest_framework import status
-from rest_framework.response import Response
-from rest_framework.views import APIView
+from rest_framework import generics
+from rest_framework.parsers import MultiPartParser, FormParser
 
+from .models import Document
 from .serializers import DocumentSerializer
+from .ingestion import ingest_document
 
-class DocumentUploadView(APIView):
+class DocumentUploadView(generics.CreateAPIView):
+    queryset = Document.objects.all()
+    serializer_class = DocumentSerializer
+    parser_classes = [MultiPartParser, FormParser]
 
-    def post(self, request):
-        serializer = DocumentSerializer(data=request.data)
-
-        if serializer.is_valid():
-            document=serializer.save()
-
-            return Response(
-                DocumentSerializer(document).data,
-                status=status.HTTP_201_CREATED,
-            )
-
-        return Response(
-            serializer.errors,
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    def perform_create(self, serializer):
+        document = serializer.save()
+        ingest_document(document)
