@@ -1,12 +1,10 @@
-from django.urls import path
-from .views import DocumentUploadView, DocumentListView, DocumentDetailView
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import DocumentViewSet
+
+router = DefaultRouter()
+router.register("document", DocumentViewSet, basename="document")
 
 urlpatterns = [
-    path(
-        "upload/",
-        DocumentUploadView.as_view(),
-        name="document-upload",
-    ),
-    path('', DocumentListView.as_view(), name='document-list'),
-    path("<int:pk>/", DocumentDetailView.as_view(), name="document-detail"),
+    path('',  include(router.urls)),
 ]
