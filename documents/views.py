@@ -13,3 +13,7 @@ class DocumentUploadView(generics.CreateAPIView):
     def perform_create(self, serializer):
         document = serializer.save()
         ingest_document(document)
+
+class DocumentListView(generics.ListAPIView):
+    queryset = Document.objects.all()
+    serializer_class = DocumentSerializer
