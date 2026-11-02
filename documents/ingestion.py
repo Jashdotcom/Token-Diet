@@ -20,7 +20,7 @@ def ingest_document(document):
                 content=content,
                 chunk_index=index,
                 token_count=len(content.split()),
-                embdedding=generate_embedding(content),
+                embedding=generate_embedding(content),
             )
             for index, content in enumerate(chunks)
         ]

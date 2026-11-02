@@ -12,16 +12,14 @@ def cosine_similarity(a,b):
 def retrieve_chunks(query, top_k=5):
     query_embedding = generate_embedding(query)
 
-    chunks = Chunk.objects.all()
+    chunks = Chunk.objects.exclude(embedding=[])
 
     results = []
 
     for chunk in chunks:
-        chunk_embedding = generate_embedding(chunk.content)
-
         similarity = cosine_similarity(
             query_embedding,
-            chunk_embedding
+            chunk.embedding
         )
 
         results.append({
