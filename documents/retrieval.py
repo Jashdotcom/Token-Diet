@@ -15,8 +15,16 @@ def retrieve_chunks(query, top_k=5):
     chunks = Chunk.objects.exclude(embedding=[])
 
     results = []
+    seen_contents = set()
 
     for chunk in chunks:
+        content = chunk.content.strip()
+
+        if content in seen_contents:
+            continue
+
+        seen_contents.add(content)
+
         similarity = cosine_similarity(
             query_embedding,
             chunk.embedding
@@ -24,12 +32,12 @@ def retrieve_chunks(query, top_k=5):
 
         results.append({
             "chunk": chunk,
-            "similarity": similarity,
+            "similarity": similarity
         })
 
-        results.sort(
-            key=lambda x: x["similarity"],
-            reverse=True
-        )
+    results.sort(
+        key=lambda x: x["similarity"],
+        reverse=True
+    )
 
     return results[:top_k]
