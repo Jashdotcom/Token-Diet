@@ -19,6 +19,9 @@ class Chunk(models.Model):
     content = models.TextField()
     chunk_index = models.PositiveIntegerField()
     token_count = models.PositiveIntegerField(default=0)
+
+    embedding = models.JSONField(default=list, blank=True)
+    
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

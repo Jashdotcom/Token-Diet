@@ -1,6 +1,7 @@
 from .chunking import chunk_text
 from .models import Chunk
 from .services import extract_text
+from .embeddings import generate_embedding
 
 def ingest_document(document):
 
@@ -9,7 +10,6 @@ def ingest_document(document):
 
     try:
         text = extract_text(document.file.path)
-
         chunks = chunk_text(text)
 
         Chunk.objects.filter(document=document).delete()
@@ -20,6 +20,7 @@ def ingest_document(document):
                 content=content,
                 chunk_index=index,
                 token_count=len(content.split()),
+                embdedding=generate_embedding(content),
             )
             for index, content in enumerate(chunks)
         ]
