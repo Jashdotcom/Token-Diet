@@ -16,9 +16,10 @@ class NormalRAGView(APIView):
                 status = status.HTTP_400_BAD_REQUEST,
             )
 
-        answer = normal_rag(query)
+        result = normal_rag(query)
 
         return Response({
             "query": query,
-            "answer": answer,
+            "answer": result["answer"],
+            "metrics": result["metrics"],
         })
