@@ -20,7 +20,9 @@ def normal_rag(query, top_k=5):
     )
 
     #3. Generate answer:
-    answer = generate_answer(prompt)
+    generation_result = generate_answer(prompt)
+    answer = generation_result["answer"]
+    token_usage = generation_result["usage"]
 
     #4. Calculate Baseline metrics
     elapsed_time = time.perf_counter() - start_time
@@ -28,6 +30,7 @@ def normal_rag(query, top_k=5):
     metrics = {
         "retrieved_chunks": len(retrieved_results),
         "response_time_seconds": round(elapsed_time, 3),
+        "token_usage": token_usage,
     }
 
     return{
