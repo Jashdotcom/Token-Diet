@@ -48,3 +48,27 @@ while maintaining relevant information and answer quality.
 ```bash
 git clone <repository-url>
 cd Token-Diet
+
+## Phase 4: Normal RAG Baseline and Token-Diet Evaluation
+
+The project implements two RAG pipelines:
+
+- Normal RAG retrieves relevant document chunks and sends them directly to the LLM.
+- Token-Diet retrieves relevant chunks, compresses the context, and then sends it to the LLM.
+
+Both pipelines track retrieved chunks, response time, and OpenRouter token usage.
+Token-Diet additionally tracks the number of chunks remaining after compression.
+
+### Evaluation
+
+The evaluation dataset contains five questions.
+
+| Metric | Result |
+|---|---:|
+| Evaluation questions | 5 |
+| Average prompt-token reduction | 75.91% |
+| Total prompt tokens before compression | 1,092 |
+| Total prompt tokens after compression | 260 |
+| Overall prompt-token reduction | 76.19% |
+
+These are initial results from a small evaluation dataset. Further testing with more questions is needed to assess general performance.

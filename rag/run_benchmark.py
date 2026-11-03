@@ -41,7 +41,29 @@ def run_benchmark():
 
     print(f"\nBenchmark results saved to: {csv_path}")
 
-    return results
+    #Calculate average metrics
+    average_prompt_reduction = sum(
+        result["prompt_token_reduction_percent"]
+        for result in results
+    ) / len(results)
+
+    normal_times = [
+        result["normal_rag"]["response_time_seconds"]
+        for result in results
+    ]
+
+    token_diet_times = [
+        result["token_diet"]["response_time_seconds"]
+        for result in results
+    ]
+
+    average_normal_time = sum(normal_times) / len(normal_times)
+    average_token_diet_time = sum(token_diet_times) / len(token_diet_times)
+
+    print("\n===== Benchmark Summary =====")
+    print(f"Average prompt token reduction: {average_prompt_reduction:.2f}%")
+    print(f"Average Normal RAG response time: {average_normal_time:.3f} seconds")
+    print(f"Average Token-Diet response time: {average_token_diet_time:.3f} seconds")
     
 if __name__ == "__main__":
     run_benchmark()
