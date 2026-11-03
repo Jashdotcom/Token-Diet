@@ -2,6 +2,7 @@ from documents.retrieval import retrieve_chunks
 from compressor.pipeline import compress_context
 from llm.prompt_builder import build_prompt
 from llm.client import generate_answer
+import time
 
 def answer_query(
         query,
@@ -10,6 +11,8 @@ def answer_query(
         redundancy_threshold=0.85,
 
 ):
+    start_time = time.perf_counter()
+
     #1. Retrieve relevant chunks
     retrieved_results = retrieve_chunks(
         query,
@@ -30,5 +33,21 @@ def answer_query(
     )
 
     #4. Generate the final answer
-    answer = generate_answer(prompt)
-    return answer
+    generation_result = generate_answer(prompt)
+    answer = generation_result["answer"]
+    token_usage = generation_result["usage"]
+
+    #5. Calculate Metrics
+    elapsed_time = time.perf_counter() - start_time
+
+    metrics = {
+        "retrieved_chunks": len(retrieved_results),
+        "compressed_chunks": len(compressed_results),
+        "response_time_seconds": round(elapsed_time, 3),
+        "token_usage": token_usage,
+    }
+
+    return{
+        "answer": answer,
+        "metrics": metrics,
+    }
