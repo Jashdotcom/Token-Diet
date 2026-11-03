@@ -1,0 +1,6 @@
+query,normal_prompt_tokens,token_diet_prompt_tokens,prompt_token_reduction_percent
+What is Token-Diet?,219,69,68.49
+What is Retrieval-Augmented Generation (RAG)?,234,49,79.06
+Why is context compression useful in RAG?,203,45,77.83
+How does Token-Diet reduce unnecessary context?,204,68,66.67
+What is the role of embeddings in document retrieval?,232,29,87.5
