@@ -7,8 +7,8 @@ import time
 def answer_query(
         query,
         top_k=5,
-        relevance_threshold=0.5,
-        redundancy_threshold=0.85,
+        relevance_threshold=0.0,
+        redundancy_threshold=0.70,
 
 ):
     start_time = time.perf_counter()
@@ -21,6 +21,7 @@ def answer_query(
 
     #2. Compress the retrieved context
     compressed_results = compress_context(
+        query,
         retrieved_results,
         relevance_threshold=relevance_threshold,
         redundancy_threshold=redundancy_threshold,
