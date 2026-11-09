@@ -1,12 +1,19 @@
 from documents.retrieval import cosine_similarity
 from documents.embeddings import generate_embedding
+from sentence_transformers import util
 
-def remove_redundant_chunks(results, threshold=0.85):
+def remove_redundant_chunks(scored_results, similarity_threshold=0.70):
+    """
+    Remove chunks that contain highly similar information.
+    """
 
-    selected = []
-    selected_embeddings = []
+    if not scored_results:
+        return []
 
-    for result in results:
+    unique_results = []
+    unique_embeddings = []
+
+    for result in scored_results:
         chunk = result["chunk"]
 
         if isinstance(chunk, str):
@@ -14,22 +21,23 @@ def remove_redundant_chunks(results, threshold=0.85):
         else:
             content = chunk.content
 
+        # Generate embedding for the current chunk
         embedding = generate_embedding(content)
 
-        is_redundant = False
+        is_duplicate=False
 
-        for selected_embedding in selected_embeddings:
+        for existing_embedding in unique_embeddings:
             similarity = cosine_similarity(
-                embedding,
-                selected_embedding
+                embedding, 
+                existing_embedding
             )
 
-            if similarity >= threshold:
-                is_redundant = True
+            if similarity >= similarity_threshold:
+                is_duplicate = True
                 break
 
-        if not is_redundant:
-            selected.append(result)
-            selected_embeddings.append(embedding)
+        if not is_duplicate:
+            unique_results.append(result)
+            unique_embeddings.append(embedding)
 
-    return selected
+    return unique_results
