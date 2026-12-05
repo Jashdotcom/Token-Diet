@@ -50,3 +50,22 @@ def answer_query(
 
     #5. Generate the final answer
     generation_result = generate_answer(prompt)
+
+    answer = generation_result["answer"]
+    token_usage = generation_result["usage"]
+
+    #6. Calculate metrics
+    elapsed_time = time.perf_counter() - start_time
+
+    metrics = {
+        "retrieved_chunks": len(retrieved_results),
+        "compressed_chunks": len(compressed_results),
+        "response_time_seconds": round(elapsed_time, 3),
+        "token_usage": token_usage,
+    }
+
+    #7. Return the result
+    return{
+        "answer": answer,
+        "metrics": metrics,
+    }
