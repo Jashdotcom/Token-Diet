@@ -27,28 +27,26 @@ def answer_query(
         redundancy_threshold=redundancy_threshold,
     )
 
-    #3. Build the LLM prompt
-    prompt = build_prompt(
-        query,
-        compressed_results,
-    )
+    #3. Handle empty compressed context
+    if not compressed_results:
+        return{
+            "answer": "The provided context does not contain enough information to answer this question.",
+            "metrics": {
+                "retrieved_chunks": len(retrieved_results),
+                "compressed_chunks": 0,
+                "response_time_seconds": round(
+                    time.perf_counter() - start_time, 3,
+                ),
+                "token_usage": {
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                },
+            },
+        }
 
-    #4. Generate the final answer
+    #4. Build the prompt
+    prompt = build_prompt(query, compressed_results)
+
+    #5. Generate the final answer
     generation_result = generate_answer(prompt)
-    answer = generation_result["answer"]
-    token_usage = generation_result["usage"]
-
-    #5. Calculate Metrics
-    elapsed_time = time.perf_counter() - start_time
-
-    metrics = {
-        "retrieved_chunks": len(retrieved_results),
-        "compressed_chunks": len(compressed_results),
-        "response_time_seconds": round(elapsed_time, 3),
-        "token_usage": token_usage,
-    }
-
-    return{
-        "answer": answer,
-        "metrics": metrics,
-    }
