@@ -1,0 +1,242 @@
+[
+  {
+    "id": "rag-001",
+    "question": "What is Retrieval-Augmented Generation (RAG)?",
+    "expected_answer": "RAG combines information retrieval with a language model by retrieving relevant external information and supplying it as context to the model.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["information retrieval", "language model", "external knowledge", "context"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-002",
+    "question": "Why does RAG retrieve information from external knowledge sources?",
+    "expected_answer": "It supplements information stored in the model's parameters with relevant information from an external knowledge source.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["external source", "model parameters", "relevant information"],
+    "category": "conceptual"
+  },
+  {
+    "id": "rag-003",
+    "question": "How are documents prepared before a RAG system retrieves information from them?",
+    "expected_answer": "Documents are processed and divided into smaller chunks; each chunk can then be represented by an embedding.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["process documents", "chunks", "embedding"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-004",
+    "question": "What is an embedding in the described RAG system?",
+    "expected_answer": "An embedding is a numerical vector that represents the semantic meaning of text.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["numerical vector", "semantic meaning"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-005",
+    "question": "Why can embeddings match passages even when they do not share exact keywords?",
+    "expected_answer": "Embeddings represent semantic meaning, allowing text pieces to be compared by meaning rather than exact keyword matches.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["semantic meaning", "not exact keywords"],
+    "category": "conceptual"
+  },
+  {
+    "id": "rag-006",
+    "question": "What is embedded at query time, and what is it compared with?",
+    "expected_answer": "The user's question is converted into an embedding and compared with embeddings of document chunks.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["query embedding", "document chunk embeddings"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-007",
+    "question": "How does cosine similarity help select context for a RAG answer?",
+    "expected_answer": "The system compares the query embedding with chunk embeddings using a similarity measure such as cosine similarity and selects chunks with the highest similarity.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["query embedding", "chunk embeddings", "highest similarity"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-008",
+    "question": "What purpose do vector databases commonly serve in RAG?",
+    "expected_answer": "They store and search embeddings efficiently, helping retrieve relevant chunks from a large collection.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["store embeddings", "efficient search", "relevant chunks"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-009",
+    "question": "What is combined in the prompt sent to the language model?",
+    "expected_answer": "The retrieved context is inserted into a prompt together with the user's question.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["retrieved context", "user question", "prompt"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-010",
+    "question": "How does the language model use retrieved context?",
+    "expected_answer": "It uses the context included with the question in the prompt to generate an answer.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["context", "question", "generate an answer"],
+    "category": "conceptual"
+  },
+  {
+    "id": "rag-011",
+    "question": "What should a good RAG system avoid when generating an answer?",
+    "expected_answer": "It should avoid generating information that is not supported by the retrieved documents.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["avoid unsupported information", "retrieved documents"],
+    "category": "conceptual"
+  },
+  {
+    "id": "rag-012",
+    "question": "What does context compression do in a RAG pipeline?",
+    "expected_answer": "It reduces the amount of information sent to the language model by removing low-relevance and repeated information.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["reduce context", "low relevance", "repetition"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-013",
+    "question": "How does low-relevance filtering decide which chunks to remove?",
+    "expected_answer": "A relevance scoring model scores how closely each chunk relates to the question; chunks below a selected threshold are removed.",
+    "source_documents": ["RAG Guide", "RAG Guide Updated"],
+    "expected_concepts": ["relevance score", "question", "threshold"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-014",
+    "question": "What does redundancy removal look for among retrieved chunks?",
+    "expected_answer": "It identifies chunks with similar or repeated information and removes duplicates or highly overlapping content.",
+    "source_documents": ["RAG Guide", "RAG Guide Updated"],
+    "expected_concepts": ["similar information", "duplicates", "overlap"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-015",
+    "question": "What is the difference between low-relevance filtering and redundancy removal?",
+    "expected_answer": "Low-relevance filtering removes information that does not help answer the question; redundancy removal removes repeated information, even if it is relevant.",
+    "source_documents": ["RAG Guide Updated"],
+    "expected_concepts": ["irrelevant information", "repeated information", "relevant duplicates"],
+    "category": "related_concepts"
+  },
+  {
+    "id": "rag-016",
+    "question": "Can redundancy removal discard information that is relevant to the question?",
+    "expected_answer": "Yes. It may remove repeated or highly overlapping information even when that information is relevant, while retaining useful unique information.",
+    "source_documents": ["RAG Guide Updated"],
+    "expected_concepts": ["repeated content", "may be relevant", "retain useful information"],
+    "category": "related_concepts"
+  },
+  {
+    "id": "rag-017",
+    "question": "What can reducing the context sent to a language model improve?",
+    "expected_answer": "Reducing context can lower the number of input tokens and may reduce cost and potentially improve latency.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["fewer tokens", "cost", "potential latency"],
+    "category": "conceptual"
+  },
+  {
+    "id": "rag-018",
+    "question": "Does reducing context guarantee lower response latency?",
+    "expected_answer": "No guarantee is stated. The document says fewer tokens can potentially improve latency, while emphasizing that latency should be measured.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["potentially improve", "not guaranteed", "measure latency"],
+    "category": "conceptual"
+  },
+  {
+    "id": "rag-019",
+    "question": "What is the risk of excessive context compression?",
+    "expected_answer": "It can remove important information from retrieved chunks and reduce answer quality.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["remove important information", "reduced answer quality"],
+    "category": "compression_edge_case"
+  },
+  {
+    "id": "rag-020",
+    "question": "Which metrics does the RAG guide recommend using to evaluate compression?",
+    "expected_answer": "It names input-token count, compression ratio, token reduction, response latency, and answer quality.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["input tokens", "compression ratio", "token reduction", "latency", "answer quality"],
+    "category": "multi_piece"
+  },
+  {
+    "id": "rag-021",
+    "question": "What does Token-Diet do?",
+    "expected_answer": "Token-Diet retrieves relevant document chunks, compresses unnecessary context, and sends the compressed context to a language model.",
+    "source_documents": ["Token-Diet Test", "RAG Guide"],
+    "expected_concepts": ["retrieve chunks", "compress context", "language model"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-022",
+    "question": "In what order does Token-Diet process a question?",
+    "expected_answer": "It retrieves relevant chunks, compresses unnecessary context, and then sends the compressed context to a language model.",
+    "source_documents": ["Token-Diet Test", "RAG Guide"],
+    "expected_concepts": ["retrieve", "compress", "send to model"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-023",
+    "question": "What information does Token-Diet send to the language model after compression?",
+    "expected_answer": "It sends the compressed context, which contains the retained useful information from retrieved chunks.",
+    "source_documents": ["Token-Diet Test", "RAG Guide"],
+    "expected_concepts": ["compressed context", "retrieved chunks"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-024",
+    "question": "What is Token-Diet's stated goal regarding token usage and answer quality?",
+    "expected_answer": "Its goal is to reduce token usage while maintaining useful answer quality.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["reduce token usage", "maintain answer quality"],
+    "category": "conceptual"
+  },
+  {
+    "id": "rag-025",
+    "question": "What happens to chunks whose relevance score is below the selected threshold?",
+    "expected_answer": "They are removed from the context by low-relevance filtering.",
+    "source_documents": ["RAG Guide Updated"],
+    "expected_concepts": ["below threshold", "removed"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-026",
+    "question": "How does the guide describe repeated or overlapping information during compression?",
+    "expected_answer": "Redundancy removal compares semantic similarity and removes duplicate or highly overlapping chunks while retaining useful information.",
+    "source_documents": ["RAG Guide Updated"],
+    "expected_concepts": ["semantic similarity", "duplicate", "overlap", "useful information"],
+    "category": "technical"
+  },
+  {
+    "id": "rag-027",
+    "question": "Why should compression be evaluated alongside answer quality rather than token savings alone?",
+    "expected_answer": "Because excessive compression may remove important information and reduce answer quality, so token savings must be considered together with quality and latency.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["excessive compression", "information loss", "quality", "latency"],
+    "category": "compression_edge_case"
+  },
+  {
+    "id": "rag-028",
+    "question": "Where does RAG place retrieved information before answer generation?",
+    "expected_answer": "It inserts the retrieved context into a prompt together with the user's question.",
+    "source_documents": ["RAG Guide"],
+    "expected_concepts": ["prompt", "retrieved context", "question"],
+    "category": "basic_factual"
+  },
+  {
+    "id": "rag-029",
+    "question": "How do relevance filtering and redundancy removal work together?",
+    "expected_answer": "Relevance filtering removes chunks that do not help answer the question, then redundancy removal eliminates repeated or highly overlapping content.",
+    "source_documents": ["RAG Guide", "RAG Guide Updated"],
+    "expected_concepts": ["irrelevant chunks", "repeated chunks", "compression"],
+    "category": "multi_piece"
+  },
+  {
+    "id": "rag-030",
+    "question": "What exact version of the Cross-Encoder model is used in the described system?",
+    "expected_answer": "The available source documents do not specify a Cross-Encoder model version, so the system should state that the information is unavailable.",
+    "source_documents": [],
+    "expected_concepts": [],
+    "category": "unanswerable"
+  }
+]

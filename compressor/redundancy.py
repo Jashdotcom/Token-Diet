@@ -1,12 +1,13 @@
 from documents.retrieval import cosine_similarity
 from documents.embeddings import generate_embedding
-from sentence_transformers import util
 
 def remove_redundant_chunks(scored_results, similarity_threshold=0.70):
     """
     Remove chunks that contain highly similar information.
     """
 
+    if not 0 <= similarity_threshold <= 1:
+        raise ValueError("similarity_threshold must be between 0 and 1.")
     if not scored_results:
         return []
 
@@ -21,16 +22,15 @@ def remove_redundant_chunks(scored_results, similarity_threshold=0.70):
         else:
             content = chunk.content
 
-        # Generate embedding for the current chunk
-        embedding = generate_embedding(content)
+        if hasattr(chunk, "embedding") and chunk.embedding:
+            embedding = chunk.embedding
+        else:
+            embedding = generate_embedding(content)
 
         is_duplicate=False
 
         for existing_embedding in unique_embeddings:
-            similarity = cosine_similarity(
-                embedding, 
-                existing_embedding
-            )
+            similarity = cosine_similarity(embedding, existing_embedding)
 
             if similarity >= similarity_threshold:
                 is_duplicate = True

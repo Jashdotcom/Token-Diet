@@ -1,13 +1,17 @@
+from functools import lru_cache
+
 from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "all-MiniLM-L6-v2"
 
-model = SentenceTransformer(MODEL_NAME)
+
+@lru_cache(maxsize=1)
+def get_embedding_model():
+    return SentenceTransformer(MODEL_NAME)
 
 def generate_embedding(text):
-    embedding = model.encode(text)
-    return embedding.tolist()
+    if not text or not text.strip():
+        raise ValueError("Text must not be empty.")
 
-python_1 = generate_embedding("Python is a programming language")
-python_2 = generate_embedding("Python is commonly used for software development.")
-car = generate_embedding("Cars have four wheels and an engine.")
+    embedding = get_embedding_model().encode(text)
+    return embedding.tolist()

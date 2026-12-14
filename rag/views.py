@@ -1,25 +1,114 @@
-from django.shortcuts import render
-from rest_framework.response import Response
+import logging
+
+from django.db.models import Q
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rag.models import BenchmarkResult, QueryHistory
 from rag.normal_rag import normal_rag
+from rag.pipeline import answer_query
 
-class NormalRAGView(APIView):
 
+logger = logging.getLogger(__name__)
+
+
+def _serialize_history(record):
+    return {
+        "id": record.pk,
+        "question": record.question,
+        "mode": record.mode,
+        "created_at": record.created_at.isoformat(),
+        "results": record.results,
+    }
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class QueryView(APIView):
     def post(self, request):
-        query = request.data.get("query")
+        body = request.data
+        if not isinstance(body, dict):
+            return Response({"error": "A JSON object is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not query or not query.strip():
-            return Response(
-                {"error": "Query is required"},
-                status = status.HTTP_400_BAD_REQUEST,
-            )
+        query = body.get("query")
+        mode = body.get("mode", "normal")
+        top_k = body.get("top_k", 5)
+        if not isinstance(query, str) or not query.strip():
+            return Response({"error": "A non-empty query is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(query) > 2000:
+            return Response({"error": "Query must be 2000 characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
+        if mode not in {"normal", "token_diet", "compare"}:
+            return Response({"error": "Mode must be normal, token_diet, or compare."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(top_k, int) or isinstance(top_k, bool) or not 1 <= top_k <= 20:
+            return Response({"error": "top_k must be an integer from 1 to 20."}, status=status.HTTP_400_BAD_REQUEST)
 
-        result = normal_rag(query)
+        results = {}
+        pipelines = []
+        if mode in {"normal", "compare"}:
+            pipelines.append(("normal", lambda: normal_rag(query.strip(), top_k=top_k)))
+        if mode in {"token_diet", "compare"}:
+            pipelines.append(("token_diet", lambda: answer_query(query.strip(), top_k=top_k)))
 
+        for pipeline_name, run_pipeline in pipelines:
+            try:
+                results[pipeline_name] = run_pipeline()
+            except Exception:
+                logger.exception("%s pipeline failed for a dashboard query", pipeline_name)
+                results[pipeline_name] = {
+                    "error": "The pipeline could not complete this query. Check the server logs for details."
+                }
+
+        record = QueryHistory.objects.create(
+            question=query.strip(),
+            mode=mode,
+            results=results,
+        )
+        response_data = {
+            "id": record.pk,
+            "query": record.question,
+            "mode": mode,
+            "created_at": record.created_at.isoformat(),
+            "results": results,
+        }
+        if mode in {"normal", "token_diet"}:
+            selected_result = results["normal"] if mode == "normal" else results["token_diet"]
+            if "error" not in selected_result:
+                response_data.update(selected_result)
+        if all("error" in result for result in results.values()):
+            return Response(response_data, status=status.HTTP_502_BAD_GATEWAY)
+        return Response(response_data)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class QueryHistoryView(APIView):
+    def get(self, request):
+        records = QueryHistory.objects.all()
+        search = request.query_params.get("q", "").strip()
+        if search:
+            records = records.filter(Q(question__icontains=search))
+        return Response([_serialize_history(item) for item in records[:50]])
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class BenchmarkResultView(APIView):
+    def get(self, request, result_id):
+        try:
+            result = BenchmarkResult.objects.get(pk=result_id)
+        except BenchmarkResult.DoesNotExist:
+            return Response({"error": "Benchmark result was not found."}, status=status.HTTP_404_NOT_FOUND)
         return Response({
-            "query": query,
-            "answer": result["answer"],
-            "metrics": result["metrics"],
+            "question_id": result.question_id,
+            "question": result.question,
+            "expected_answer": result.expected_answer,
+            "category": result.category,
+            "normal_status": result.normal_status,
+            "diet_status": result.diet_status,
+            "normal_answer": result.normal_answer,
+            "diet_answer": result.diet_answer,
+            "normal_metrics": result.normal_metrics,
+            "diet_metrics": result.diet_metrics,
+            "evaluation_status": result.evaluation_status,
+            "manual_evaluation": result.manual_evaluation,
         })

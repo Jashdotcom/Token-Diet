@@ -1,8 +1,13 @@
+from functools import lru_cache
+
 from sentence_transformers import CrossEncoder
 
 MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L6-v2"
 
-reranker = CrossEncoder(MODEL_NAME)
+
+@lru_cache(maxsize=1)
+def get_reranker():
+    return CrossEncoder(MODEL_NAME)
 
 def score_chunks(query, retrieved_results):
     """
@@ -24,7 +29,7 @@ def score_chunks(query, retrieved_results):
 
         pairs.append((query, content))
 
-    scores = reranker.predict(pairs)
+    scores = get_reranker().predict(pairs)
 
     scored_results = []
 

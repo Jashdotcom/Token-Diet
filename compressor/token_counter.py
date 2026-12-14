@@ -1,4 +1,5 @@
 def count_tokens(text):
+    """Return a consistent whitespace-token estimate (not a model tokenizer count)."""
     if not text:
         return 0
 
@@ -16,7 +17,7 @@ def calculate_compression_metrics(original_text, compressed_text):
             tokens_saved/original_tokens
         )*100
     else:
-        compression_ratio = 0
+        compression_ratio = 0.0
         reduction_percentage = 0
 
     return{

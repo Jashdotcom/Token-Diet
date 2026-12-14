@@ -1,7 +1,18 @@
+from pathlib import Path
+
 from rest_framework import serializers
 from .models import Document
 
 class DocumentSerializer(serializers.ModelSerializer):
+    def validate_file(self, value):
+        allowed_extensions = {".pdf", ".txt", ".docx"}
+        extension = Path(value.name).suffix.lower()
+        if extension not in allowed_extensions:
+            raise serializers.ValidationError(
+                "Only PDF, TXT, and DOCX files are supported."
+            )
+        return value
+
     class Meta:
         model = Document
         fields = [
@@ -17,14 +28,3 @@ class DocumentSerializer(serializers.ModelSerializer):
             "uploaded_at",
             "status",
         ]
-
-        def validate_file(self,  value):
-            allowed_extensions = [".pdf", ".txt", ".docx"]
-
-            extension = value.name.lower().rsplit()(".", 1)[-1]
-
-            if f".{extension}" not in allowed_extensions:
-                raise serializers.ValidationError(
-                    "Only PDF, TXT, and DOCX files are supported."
-                )
-            return value
