@@ -354,10 +354,14 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertEqual(row["diet_latency"], 2.5)
         self.assertEqual(row["case_id"], "rag-001")
         self.assertEqual(row["question"], "Question")
+        self.assertEqual(row["normal_status"], "answered")
+        self.assertEqual(row["diet_status"], "answered")
         self.assertEqual(set(row), {
             "case_id",
             "question_id",
             "question",
+            "normal_status",
+            "diet_status",
             "normal_prompt",
             "diet_prompt",
             "normal_total",
@@ -375,6 +379,8 @@ class LatestBenchmarkDashboardTests(TestCase):
             },
         )
         self.assertEqual(len(response.data["case_questions"]), 13)
+        self.assertEqual(response.data["insights"]["average_prompt_reduction_percentage"], 50)
+        self.assertEqual(response.data["insights"]["total_tokens_saved"], 70)
 
     def test_chart_api_preserves_zero_values_and_nulls_missing_metrics(self):
         run = BenchmarkRun.objects.create(summary={"question_count": 1})
@@ -401,6 +407,8 @@ class LatestBenchmarkDashboardTests(TestCase):
             "case_id": "rag-zero",
             "question_id": "rag-zero",
             "question": "Question with missing metrics",
+            "normal_status": "answered",
+            "diet_status": "answered",
             "normal_prompt": 0,
             "diet_prompt": None,
             "normal_total": None,
@@ -408,6 +416,71 @@ class LatestBenchmarkDashboardTests(TestCase):
             "normal_latency": 0,
             "diet_latency": None,
         }])
+
+    def test_summary_aggregates_only_the_thirteen_canonical_cases(self):
+        run = BenchmarkRun.objects.create(summary={"question_count": 14})
+        measured_cases = {
+            "rag-001": {
+                "normal": {"prompt": 100, "total": 150, "latency": 2},
+                "diet": {"prompt": 50, "total": 80, "latency": 1},
+            },
+            "rag-002": {
+                "normal": {"prompt": 200, "total": 260, "latency": 4},
+                "diet": {"prompt": 100, "total": 120, "latency": 6},
+            },
+            "rag-003": {
+                "normal": {"prompt": 300, "total": 300},
+                "diet": {"total": 240},
+            },
+            "rag-004": {
+                "normal": {"prompt": 0, "total": 0, "latency": 0},
+                "diet": {"prompt": 0, "total": 0, "latency": 0},
+            },
+        }
+        for index in range(1, 15):
+            case_id = f"rag-{index:03d}"
+            measured = measured_cases.get(case_id, {})
+            normal = measured.get("normal", {})
+            diet = measured.get("diet", {})
+            BenchmarkResult.objects.create(
+                run=run,
+                question_id=case_id,
+                question=f"Question {index}",
+                normal_status="answered",
+                diet_status="failed" if case_id == "rag-006" else "answered",
+                normal_metrics={
+                    "token_usage": {
+                        "prompt_tokens": normal.get("prompt"),
+                        "total_tokens": normal.get("total"),
+                    },
+                    "total_response_seconds": normal.get("latency"),
+                },
+                diet_metrics={
+                    "token_usage": {
+                        "prompt_tokens": diet.get("prompt"),
+                        "total_tokens": diet.get("total"),
+                    },
+                    "total_response_seconds": diet.get("latency"),
+                },
+            )
+
+        response = self.client.get("/api/benchmarks/latest/")
+        self.assertEqual(response.status_code, 200)
+        insights = response.data["insights"]
+        self.assertEqual(insights["case_count"], 13)
+        self.assertEqual(insights["average_prompt_reduction_percentage"], 50)
+        self.assertEqual(insights["average_normal_prompt_tokens"], 100)
+        self.assertEqual(insights["average_diet_prompt_tokens"], 50)
+        self.assertEqual(insights["prompt_tokens_saved"], 150)
+        self.assertEqual(insights["total_tokens_saved"], 270)
+        self.assertEqual(insights["average_normal_latency_seconds"], 2)
+        self.assertAlmostEqual(insights["average_diet_latency_seconds"], 7 / 3)
+        self.assertAlmostEqual(insights["latency_change_percentage"], -16.6666667)
+        self.assertEqual(insights["normal_completed_cases"], 13)
+        self.assertEqual(insights["diet_completed_cases"], 12)
+        self.assertIn("rag-006", insights["cases_with_na"])
+        self.assertIn("rag-004", insights["cases_with_na"])
+        self.assertNotIn("rag-014", insights["cases_with_na"])
 
     def test_historical_completed_runs_return_their_own_chart_data(self):
         run_ids = []
@@ -501,14 +574,15 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertEqual(latest_response.data["charts"], [])
         self.assertEqual(latest_response.data["runs"], [])
         self.assertEqual(len(latest_response.data["case_questions"]), 13)
+        self.assertIsNone(latest_response.data["insights"]["total_tokens_saved"])
+        dashboard = self.client.get("/")
         self.assertContains(
-            self.client.get("/"),
+            dashboard,
             "No benchmark results available. Run a benchmark to view insights.",
         )
-        self.assertContains(
-            self.client.get("/"),
-            "What is Retrieval-Augmented Generation (RAG)?",
-        )
+        self.assertContains(dashboard, "Per-case breakdown (13 cases)")
+        self.assertContains(dashboard, "What is Retrieval-Augmented Generation (RAG)?")
+        self.assertNotContains(dashboard, 'id="prompt-chart"')
 
     def test_dashboard_has_pipeline_empty_state_without_quality_ui(self):
         response = self.client.get("/")

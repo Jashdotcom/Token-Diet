@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from dashboard.views import (
     benchmark_chart_data,
     benchmark_case_questions,
+    benchmark_insights_summary,
     benchmark_run_options,
     benchmark_run_status,
     benchmark_runs,
@@ -140,9 +141,11 @@ class LatestBenchmarkView(APIView):
     def get(self, request):
         runs = benchmark_runs()
         run = latest_completed_benchmark_run(runs)
+        charts = benchmark_chart_data(run)
         return Response({
             "run": _serialize_benchmark_run(run) if run else None,
-            "charts": benchmark_chart_data(run),
+            "charts": charts,
+            "insights": benchmark_insights_summary(charts),
             "case_questions": benchmark_case_questions(),
             "runs": benchmark_run_options(runs),
             "latest_completed_run_id": run.pk if run else None,
@@ -184,8 +187,10 @@ class BenchmarkRunInsightsView(APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
+        charts = benchmark_chart_data(run)
         return Response({
             "run": _serialize_benchmark_run(run),
-            "charts": benchmark_chart_data(run),
+            "charts": charts,
+            "insights": benchmark_insights_summary(charts),
             "case_questions": benchmark_case_questions(),
         })

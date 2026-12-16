@@ -164,7 +164,7 @@
   );
 
   function normalizeBenchmarkRows(data, caseQuestions) {
-    if (!Array.isArray(data) || !data.length) return [];
+    if (!Array.isArray(data)) return [];
     const questionsById = new Map(
       (Array.isArray(caseQuestions) ? caseQuestions : [])
         .filter((item) => item && typeof item.case_id === "string")
@@ -192,7 +192,6 @@
         });
       }
     });
-    if (!rowsByQuestion.size) return [];
     return benchmarkQuestionIds.map(
       (questionId) => rowsByQuestion.get(questionId) || {
         case_id: questionId,
@@ -202,116 +201,190 @@
     );
   }
 
-  function appendCaseLabel(row, item) {
-    const caseLabel = element("span", "chart-case-label");
-    const question = typeof item.question === "string" ? item.question.trim() : "";
-    caseLabel.title = question || item.case_id || item.question_id;
-    caseLabel.appendChild(element("span", "chart-case-id", item.case_id || item.question_id));
-    caseLabel.appendChild(element(
-      "span",
-      "chart-case-question",
-      question || "Question text unavailable"
-    ));
-    row.appendChild(caseLabel);
-  }
-
-  function renderChart(containerId, data, firstKey, secondKey, unit) {
-    const container = document.getElementById(containerId);
-    container.replaceChildren();
-    if (!data.length) {
-      container.appendChild(element("p", "empty-note", "No measured data available."));
-      return;
-    }
-    const values = data.flatMap((item) =>
-      [item[firstKey], item[secondKey]].filter(Number.isFinite)
-    );
-    const max = Math.max(...values, 0);
-    data.forEach((item) => {
-      const row = element("div", "chart-row");
-      appendCaseLabel(row, item);
-      const pair = element("div", "bar-pair");
-      [[firstKey, "Normal", false], [secondKey, "Diet", true]].forEach(([key, label, isDiet]) => {
-        const line = element("div", "bar-line");
-        line.appendChild(element("span", "bar-name", label));
-        if (!Number.isFinite(item[key])) {
-          line.appendChild(element("span", "bar-track"));
-          line.appendChild(element("span", "bar-value", "N/A"));
-          pair.appendChild(line);
-          return;
-        }
-        const track = element("span", "bar-track");
-        const fill = element("span", `bar-fill${isDiet ? " diet" : ""}`);
-        const value = Number(item[key]);
-        const percentage = max > 0
-          ? Math.min(100, Math.max(0, (value / max) * 100))
-          : 0;
-        fill.style.width = `${percentage}%`;
-        fill.title = `${label}: ${value}${unit}`;
-        track.appendChild(fill);
-        line.appendChild(track);
-        line.appendChild(element("span", "bar-value", `${value.toFixed(1)}${unit}`));
-        pair.appendChild(line);
-      });
-      row.appendChild(pair);
-      container.appendChild(row);
-    });
-  }
-
-  function renderReductionChart(data) {
-    const container = document.getElementById("reduction-chart");
-    container.replaceChildren();
-    if (!data.length) {
-      container.appendChild(element("p", "empty-note", "No measured data available."));
-      return;
-    }
-    data.forEach((item) => {
-      const row = element("div", "chart-row");
-      appendCaseLabel(row, item);
-      const line = element("div", "bar-line");
-      line.appendChild(element("span", "bar-name", "Saved"));
-      const track = element("span", "bar-track");
-      if (!Number.isFinite(item.reduction)) {
-        line.appendChild(track);
-        line.appendChild(element("span", "bar-value", "N/A"));
-        row.appendChild(line);
-        container.appendChild(row);
-        return;
-      }
-      const fill = element("span", `bar-fill${item.reduction < 0 ? " negative" : " diet"}`);
-      const percentage = Math.min(100, Math.abs(item.reduction));
-      fill.style.width = `${percentage}%`;
-      fill.title = `${item.reduction.toFixed(1)}% prompt-token reduction`;
-      track.appendChild(fill);
-      line.appendChild(track);
-      line.appendChild(element("span", "bar-value tabular-nums", `${item.reduction.toFixed(1)}%`));
-      row.appendChild(line);
-      container.appendChild(row);
-    });
-  }
-
-  function renderBenchmarkData(data, caseQuestions) {
-    const rows = normalizeBenchmarkRows(data, caseQuestions);
-    renderChart("prompt-chart", rows, "normal_prompt", "diet_prompt", " tokens");
-    renderChart("total-chart", rows, "normal_total", "diet_total", " tokens");
-    renderChart("latency-chart", rows, "normal_latency", "diet_latency", " s");
-    const reductionData = rows.map((item) => ({
-      case_id: item.case_id,
-      question_id: item.question_id,
-      question: item.question,
-      reduction: Number.isFinite(item.normal_prompt) &&
-        Number.isFinite(item.diet_prompt) &&
-        item.normal_prompt > 0
-        ? ((item.normal_prompt - item.diet_prompt) / item.normal_prompt) * 100
-        : null,
-    }));
-    renderReductionChart(reductionData);
-  }
-
+  const benchmarkInsightsContent = document.getElementById("benchmark-insights-content");
+  const benchmarkCaseRows = document.getElementById("benchmark-case-rows");
   const caseQuestionsNode = document.getElementById("benchmark-case-questions");
   const initialCaseQuestions = caseQuestionsNode
     ? JSON.parse(caseQuestionsNode.textContent || "[]")
     : [];
-  renderBenchmarkData(chartData(), initialCaseQuestions);
+
+  function formatNumber(value, digits) {
+    if (!Number.isFinite(value)) return "N/A";
+    return new Intl.NumberFormat(undefined, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  }
+
+  function formatTokens(value) {
+    return formatNumber(value, Number.isInteger(value) ? 0 : 1);
+  }
+
+  function renderInsightsSummary(summary) {
+    const data = summary && typeof summary === "object" ? summary : {};
+    const promptAverage = data.average_prompt_reduction_percentage;
+    document.getElementById("insight-prompt-reduction").textContent =
+      Number.isFinite(promptAverage) ? `${formatNumber(promptAverage, 1)}%` : "N/A";
+
+    const normalPrompt = data.average_normal_prompt_tokens;
+    const dietPrompt = data.average_diet_prompt_tokens;
+    let promptDetail = `Average prompt tokens: ${formatTokens(normalPrompt)} → ${formatTokens(dietPrompt)}`;
+    if (Number.isFinite(normalPrompt) && Number.isFinite(dietPrompt)) {
+      const difference = normalPrompt - dietPrompt;
+      promptDetail += ` · ${formatTokens(Math.abs(difference))} ${difference < 0 ? "more" : "fewer"}`;
+    }
+    document.getElementById("insight-prompt-average").textContent = promptDetail;
+
+    const totalSaved = data.total_tokens_saved;
+    document.getElementById("insight-total-tokens-saved").textContent =
+      Number.isFinite(totalSaved) ? `${formatTokens(totalSaved)} tokens` : "N/A";
+    const promptSaved = data.prompt_tokens_saved;
+    document.getElementById("insight-prompt-tokens-saved").textContent =
+      `Prompt tokens saved: ${Number.isFinite(promptSaved) ? formatTokens(promptSaved) : "N/A"}`;
+
+    const normalLatency = data.average_normal_latency_seconds;
+    const dietLatency = data.average_diet_latency_seconds;
+    document.getElementById("insight-latency-average").textContent =
+      `Normal ${Number.isFinite(normalLatency) ? `${formatNumber(normalLatency, 2)}s` : "N/A"} · Diet ${Number.isFinite(dietLatency) ? `${formatNumber(dietLatency, 2)}s` : "N/A"}`;
+    const latencyChange = data.latency_change_percentage;
+    const latencyDescription = !Number.isFinite(latencyChange)
+      ? "N/A"
+      : latencyChange > 0
+        ? `${formatNumber(latencyChange, 1)}% faster`
+        : latencyChange < 0
+          ? `${formatNumber(Math.abs(latencyChange), 1)}% slower`
+          : "No latency change";
+    document.getElementById("insight-latency-change").textContent = latencyDescription;
+
+    const caseCount = Number.isInteger(data.case_count) ? data.case_count : 13;
+    document.getElementById("insight-coverage").textContent =
+      `Diet ${data.diet_completed_cases || 0}/${caseCount} · Normal ${data.normal_completed_cases || 0}/${caseCount}`;
+    const missingCases = Array.isArray(data.cases_with_na) ? data.cases_with_na : [];
+    const missingText = missingCases.length
+      ? `N/A: ${missingCases.join(", ")}`
+      : "All cases have complete metrics";
+    const missingNode = document.getElementById("insight-na-cases");
+    missingNode.textContent = missingText;
+    missingNode.title = missingText;
+  }
+
+  function appendMetricPair(cell, item, normalKey, dietKey, unit) {
+    const values = element("div", "metric-pair numeric");
+    const normal = item[normalKey];
+    const diet = item[dietKey];
+    values.appendChild(element(
+      "span",
+      "metric-normal",
+      `Normal ${Number.isFinite(normal) ? `${formatTokens(normal)}${unit}` : "N/A"}`
+    ));
+    values.appendChild(element(
+      "span",
+      "metric-diet",
+      `Diet ${Number.isFinite(diet) ? `${formatTokens(diet)}${unit}` : "N/A"}`
+    ));
+    cell.appendChild(values);
+  }
+
+  function appendPromptComparison(cell, item) {
+    const normal = item.normal_prompt;
+    const diet = item.diet_prompt;
+    const values = element("div", "token-comparison-values numeric");
+    values.appendChild(element(
+      "span",
+      "metric-normal",
+      `Normal ${Number.isFinite(normal) ? formatTokens(normal) : "N/A"}`
+    ));
+    values.appendChild(element(
+      "span",
+      "metric-diet",
+      `Diet ${Number.isFinite(diet) ? formatTokens(diet) : "N/A"}`
+    ));
+    cell.appendChild(values);
+    if (!Number.isFinite(normal) || !Number.isFinite(diet)) return;
+
+    const maximum = Math.max(normal, diet, 0);
+    const bars = element("div", "token-comparison-bars");
+    [["normal", normal], ["diet", diet]].forEach(([pipeline, value]) => {
+      const track = element("span", "token-track");
+      const fill = element("span", `token-fill ${pipeline}`);
+      fill.style.width = `${maximum > 0 ? (value / maximum) * 100 : 0}%`;
+      track.appendChild(fill);
+      bars.appendChild(track);
+    });
+    cell.appendChild(bars);
+  }
+
+  function latencyDelta(normal, diet) {
+    if (!Number.isFinite(normal) || !Number.isFinite(diet)) {
+      return { text: "N/A", className: "na-value" };
+    }
+    if (normal === 0 && diet !== 0) {
+      return { text: "N/A", className: "na-value" };
+    }
+    const change = normal === 0 ? 0 : ((normal - diet) / normal) * 100;
+    if (change > 0) return { text: `${formatNumber(change, 1)}% faster`, className: "faster" };
+    if (change < 0) return { text: `${formatNumber(Math.abs(change), 1)}% slower`, className: "slower" };
+    return { text: "No change", className: "" };
+  }
+
+  function renderCaseBreakdown(data, caseQuestions) {
+    const rows = normalizeBenchmarkRows(data, caseQuestions);
+    benchmarkCaseRows.replaceChildren();
+    rows.forEach((item) => {
+      const row = element("tr");
+      const testCase = element("td", "case-cell");
+      const question = typeof item.question === "string" ? item.question.trim() : "";
+      testCase.title = question || item.case_id;
+      testCase.appendChild(element("span", "case-id", item.case_id));
+      testCase.appendChild(element(
+        "span",
+        "case-question",
+        question || "Question text unavailable"
+      ));
+      row.appendChild(testCase);
+
+      const promptCell = element("td", "prompt-cell");
+      appendPromptComparison(promptCell, item);
+      row.appendChild(promptCell);
+
+      const reduction = Number.isFinite(item.normal_prompt) &&
+        Number.isFinite(item.diet_prompt) &&
+        item.normal_prompt > 0
+        ? ((item.normal_prompt - item.diet_prompt) / item.normal_prompt) * 100
+        : null;
+      const savedCell = element("td", "numeric");
+      savedCell.appendChild(element(
+        "span",
+        reduction === null
+          ? "saved-badge na-value"
+          : `saved-badge${reduction < 0 ? " negative" : ""}`,
+        reduction === null ? "N/A" : `${formatNumber(reduction, 1)}%`
+      ));
+      row.appendChild(savedCell);
+
+      const totalCell = element("td");
+      appendMetricPair(totalCell, item, "normal_total", "diet_total", "");
+      row.appendChild(totalCell);
+
+      const latencyCell = element("td");
+      appendMetricPair(latencyCell, item, "normal_latency", "diet_latency", "s");
+      const delta = latencyDelta(item.normal_latency, item.diet_latency);
+      latencyCell.appendChild(element(
+        "span",
+        `latency-delta ${delta.className}`.trim(),
+        delta.text
+      ));
+      row.appendChild(latencyCell);
+      benchmarkCaseRows.appendChild(row);
+    });
+  }
+
+  const initialSummaryNode = document.getElementById("benchmark-insights-summary");
+  const initialSummary = initialSummaryNode
+    ? JSON.parse(initialSummaryNode.textContent || "{}")
+    : {};
+  renderInsightsSummary(initialSummary);
+  renderCaseBreakdown(chartData(), initialCaseQuestions);
 
   const benchmarkLoading = document.getElementById("benchmark-loading");
   const benchmarkEmpty = document.getElementById("benchmark-empty");
@@ -355,27 +428,15 @@
     benchmarkError.hidden = false;
   }
 
-  function updateSummaryCards(summary) {
-    const formatMetric = (value, digits, suffix) =>
-      Number.isFinite(value) ? `${value.toFixed(digits)}${suffix}` : "N/A";
-    document.getElementById("average-prompt-reduction").textContent =
-      formatMetric(summary.average_prompt_token_reduction_percentage, 1, "%");
-    document.getElementById("aggregate-total-reduction").textContent =
-      formatMetric(summary.aggregate_total_token_reduction_percentage, 1, "%");
-    document.getElementById("average-normal-latency").textContent =
-      formatMetric(summary.average_normal_latency_seconds, 2, "s");
-    document.getElementById("average-token-diet-latency").textContent =
-      formatMetric(summary.average_token_diet_latency_seconds, 2, "s");
-  }
-
   function renderBenchmarkRun(payload) {
     if (!payload.run || payload.run.status !== "completed" || !Array.isArray(payload.charts)) {
       throw new Error("The selected benchmark run is unavailable or incomplete.");
     }
-    renderBenchmarkData(payload.charts, payload.case_questions);
+    renderInsightsSummary(payload.insights || {});
+    renderCaseBreakdown(payload.charts, payload.case_questions);
+    benchmarkInsightsContent.hidden = false;
     benchmarkRunLabel.textContent =
       `Run #${payload.run.id} · ${new Date(payload.run.created_at).toLocaleString()}`;
-    updateSummaryCards(payload.run.summary || {});
     benchmarkEmpty.hidden = true;
     benchmarkError.hidden = true;
   }
@@ -399,8 +460,9 @@
 
   function renderEmptyState(runs) {
     const incompleteRuns = runs.filter((run) => run.status !== "completed").length;
-    renderBenchmarkData([], {});
-    updateSummaryCards({});
+    renderInsightsSummary({});
+    renderCaseBreakdown([], initialCaseQuestions);
+    benchmarkInsightsContent.hidden = true;
     benchmarkRunLabel.textContent = "No completed benchmark runs";
     setBenchmarkLoading(false);
     benchmarkError.hidden = true;

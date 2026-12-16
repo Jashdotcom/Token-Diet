@@ -32,10 +32,6 @@
       <article class="metric-card"><span class="metric-label">Documents</span><strong>{{ document_count }}</strong><small>{{ processed_count }} processed · {{ failed_count }} failed · {{ processing_count }} processing</small></article>
       <article class="metric-card"><span class="metric-label">Indexed chunks</span><strong>{{ chunk_count }}</strong><small>Across all stored documents</small></article>
       <article class="metric-card"><span class="metric-label">Evaluation questions</span><strong>{{ question_count }}</strong><small>Grounded evaluation dataset</small></article>
-      <article class="metric-card accent-card"><span class="metric-label">Avg. prompt-token reduction</span><strong id="average-prompt-reduction">{% if summary.average_prompt_token_reduction_percentage != None %}{{ summary.average_prompt_token_reduction_percentage|floatformat:1 }}%{% else %}N/A{% endif %}</strong><small>Latest benchmark · average of per-question reductions</small></article>
-      <article class="metric-card"><span class="metric-label">Aggregate total-token reduction</span><strong id="aggregate-total-reduction">{% if summary.aggregate_total_token_reduction_percentage != None %}{{ summary.aggregate_total_token_reduction_percentage|floatformat:1 }}%{% else %}N/A{% endif %}</strong><small>Latest benchmark · calculated from token totals</small></article>
-      <article class="metric-card"><span class="metric-label">Normal RAG latency</span><strong id="average-normal-latency">{% if summary.average_normal_latency_seconds != None %}{{ summary.average_normal_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Mean end-to-end response time</small></article>
-      <article class="metric-card"><span class="metric-label">Token-Diet latency</span><strong id="average-token-diet-latency">{% if summary.average_token_diet_latency_seconds != None %}{{ summary.average_token_diet_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Compression overhead included</small></article>
     </section>
 
     <section class="workspace-grid">
@@ -107,14 +103,54 @@
       <p id="benchmark-loading" class="chart-note" role="status" aria-live="polite" hidden>Loading benchmark insights…</p>
       <p id="benchmark-empty" class="empty-note" hidden>No benchmark results available. Run a benchmark to view insights.</p>
       <p id="benchmark-error" class="status-message error" role="alert" hidden><span id="benchmark-error-message"></span> <button id="benchmark-retry" class="text-button" type="button">Retry</button></p>
-      <div class="chart-grid">
-        <article class="chart-card"><h3>Prompt tokens</h3><div id="prompt-chart" class="bar-chart"></div></article>
-        <article class="chart-card"><h3>Total tokens</h3><div id="total-chart" class="bar-chart"></div></article>
-        <article class="chart-card"><h3>Prompt reduction</h3><div id="reduction-chart" class="bar-chart"></div></article>
-        <article class="chart-card"><h3>End-to-end latency</h3><div id="latency-chart" class="bar-chart"></div></article>
+      <div id="benchmark-insights-content" {% if not latest_run %}hidden{% endif %}>
+        <section class="benchmark-kpi-grid" aria-label="Benchmark summary">
+          <article class="benchmark-kpi">
+            <span class="metric-label">Avg. Prompt Reduction</span>
+            <strong id="insight-prompt-reduction">N/A</strong>
+            <small id="insight-prompt-average">Average prompt tokens: N/A → N/A</small>
+          </article>
+          <article class="benchmark-kpi">
+            <span class="metric-label">Total Tokens Saved</span>
+            <strong id="insight-total-tokens-saved">N/A</strong>
+            <small id="insight-prompt-tokens-saved">Prompt tokens saved: N/A</small>
+          </article>
+          <article class="benchmark-kpi">
+            <span class="metric-label">Avg. Latency Change</span>
+            <strong id="insight-latency-average">Normal N/A · Diet N/A</strong>
+            <small id="insight-latency-change">N/A</small>
+          </article>
+          <article class="benchmark-kpi">
+            <span class="metric-label">Benchmark Coverage</span>
+            <strong id="insight-coverage">Diet 0/13 · Normal 0/13</strong>
+            <small id="insight-na-cases">N/A cases: none</small>
+          </article>
+        </section>
+        <div class="breakdown-heading">
+          <div>
+            <h3>Per-case breakdown (13 cases)</h3>
+            <p>Prompt bars are scaled within each case. Normal is blue; Diet is green.</p>
+          </div>
+        </div>
+        <div class="benchmark-table-wrap" role="region" aria-label="Per-case benchmark breakdown" tabindex="0">
+          <table class="benchmark-table">
+            <caption class="visually-hidden">Normal RAG and Token-Diet benchmark metrics for rag-001 through rag-013</caption>
+            <thead>
+              <tr>
+                <th scope="col">Test case</th>
+                <th scope="col">Prompt tokens</th>
+                <th scope="col">Saved %</th>
+                <th scope="col">Total tokens</th>
+                <th scope="col">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="benchmark-case-rows"></tbody>
+          </table>
+        </div>
       </div>
       {{ chart_data|json_script:"benchmark-data" }}
       {{ case_questions|json_script:"benchmark-case-questions" }}
+      {{ insights_summary|json_script:"benchmark-insights-summary" }}
     </section>
 
     <section class="panel history-panel">
