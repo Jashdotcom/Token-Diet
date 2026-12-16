@@ -1,8 +1,12 @@
 from functools import lru_cache
+import os
 
 from sentence_transformers import CrossEncoder
 
-MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L6-v2"
+MODEL_NAME = os.getenv(
+    "RERANKER_MODEL",
+    "cross-encoder/ms-marco-MiniLM-L6-v2",
+)
 
 
 @lru_cache(maxsize=1)

@@ -10,6 +10,8 @@ def ingest_document(document):
 
     try:
         text = extract_text(document.file.path)
+        if not text or not text.strip():
+            raise ValueError("The uploaded file contains no extractable text.")
         chunks = chunk_text(text)
 
         Chunk.objects.filter(document=document).delete()

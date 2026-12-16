@@ -7,6 +7,8 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 
 from .models import Chunk, Document
 from .serializers import DocumentSerializer
@@ -16,6 +18,7 @@ from .ingestion import ingest_document
 logger = logging.getLogger(__name__)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class DocumentViewSet(
     mixins.CreateModelMixin,
     mixins.ListModelMixin,

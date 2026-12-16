@@ -28,7 +28,7 @@ flowchart LR
 ## Architecture and technology
 
 - Django 6 application with Django REST Framework endpoints.
-- SQLite database at `db.sqlite3` by default; document records and embeddings remain in their existing models.
+- SQLite at `db.sqlite3` for debug/local use, or a PostgreSQL database configured by `DATABASE_URL` for deployment.
 - PDF, DOCX, and TXT extraction; word-based chunking with overlap.
 - `all-MiniLM-L6-v2` embeddings, cosine similarity retrieval, and `cross-encoder/ms-marco-MiniLM-L6-v2` relevance ranking.
 - OpenAI-compatible chat completions using the existing `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` configuration.
@@ -47,13 +47,17 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set a secret `DJANGO_SECRET_KEY` and the provider values:
+Edit `.env` before starting the application. Use a unique `DJANGO_SECRET_KEY`; set `DJANGO_DEBUG=True` and remove `DATABASE_URL` for local SQLite development, or configure the deployment values described below.
 
 | Variable | Purpose |
 |---|---|
 | `DJANGO_SECRET_KEY` | Django signing key |
-| `DJANGO_DEBUG` | `True` for local development |
+| `DJANGO_DEBUG` | `True` for local development; `False` for deployment |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated host names |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Comma-separated trusted origins including `https://` |
+| `DATABASE_URL` | PostgreSQL URL in deployment; omitted locally to use SQLite |
+| `EMBEDDING_MODEL` | Sentence-Transformers embedding model ID |
+| `RERANKER_MODEL` | Cross-Encoder relevance model ID |
 | `LLM_API_KEY` | Provider key; do not commit it |
 | `LLM_BASE_URL` | OpenAI-compatible API URL |
 | `LLM_MODEL` | Provider model ID |
@@ -61,9 +65,7 @@ Edit `.env` and set a secret `DJANGO_SECRET_KEY` and the provider values:
 | `EVALUATOR_LLM_BASE_URL` | Optional judge endpoint; falls back to `LLM_BASE_URL` |
 | `EVALUATOR_LLM_MODEL` | Optional separate judge model; falls back to `LLM_MODEL` |
 
-The evaluator uses the OpenAI-compatible chat-completions interface. Configure its model, endpoint, and key independently when the provider supports it. If an evaluator variable is unset, the matching answer-provider setting is used and the saved evaluation records this fallback; a separate evaluator is never claimed unless `EVALUATOR_LLM_MODEL` is set.
-
-`DB_*` names remain in the example for compatibility with custom configurations; the current default `config/settings.py` uses SQLite and does not read them. The legacy `OPENAI_API_KEY` is not read by this project.
+The evaluator uses the OpenAI-compatible chat-completions interface. Configure its model, endpoint, and key independently when the provider supports it. If an evaluator variable is unset, the matching answer-provider setting is used and the saved evaluation records this fallback; a separate evaluator is never claimed unless `EVALUATOR_LLM_MODEL` is set. The legacy `OPENAI_API_KEY` is not read by this project.
 
 Apply additive schema migrations and start the application:
 
@@ -74,6 +76,21 @@ python manage.py runserver
 ```
 
 The dashboard is at `http://127.0.0.1:8000/`. Admin is at `/admin/`. Do not replace or reset the database to apply migrations.
+
+### Production deployment settings
+
+Set `DJANGO_DEBUG=False`, a unique secret, the deployment host names, HTTPS CSRF origins, and a PostgreSQL `DATABASE_URL`. Production settings enable HTTPS redirects, secure session/CSRF cookies, and one-year HSTS by default. HSTS includes subdomains and requests preload enrollment; use this only when every subdomain is HTTPS-only and the domain owner intends the long-lived preload policy. `DJANGO_SECURE_PROXY_SSL_HEADER=True` is only appropriate behind a trusted TLS-terminating proxy that overwrites `X-Forwarded-Proto`; otherwise leave it disabled.
+
+Before deployment, run:
+
+```powershell
+python manage.py check --deploy
+python manage.py makemigrations --check --dry-run
+python manage.py migrate
+python manage.py collectstatic --noinput
+```
+
+Serve `STATIC_ROOT` and uploaded media through a configured reverse proxy or storage service; Django's development server is not a production static/media server. Keep database credentials, provider keys, and `.env` out of source control. The application raises a clear configuration error when the production secret or database URL is missing.
 
 ## Uploading documents
 
@@ -151,7 +168,7 @@ python manage.py evaluate_benchmark --run-id 1 --question-id rag-001
 python manage.py evaluate_benchmark --run-id 1 --result-id 42
 ```
 
-Successful evaluations are not called again by default. Failed or skipped results can be retried by running the same command; use `--force` to re-evaluate successful results. Results with incomplete pipeline answers are marked skipped. Evaluation errors never remove or alter the benchmark answers. The Answer Quality dashboard reports scores only from successfully evaluated results in the latest run, along with evaluated, failed, and skipped counts. Without completed automated evaluations, it displays **"Check answer quality manually from Django admin"**. Manual evaluation remains available in Django Admin and is not mixed into automated averages.
+Successful evaluations are not called again by default. Failed or skipped results can be retried by running the same command; use `--force` to re-evaluate successful results. Results with incomplete pipeline answers are marked skipped. Evaluation errors never remove or alter the benchmark answers. Evaluation records remain available in Django Admin; the current dashboard focuses on benchmark performance and does not display the removed Answer Quality card. Manual evaluation remains available in Django Admin and is not mixed into automated averages.
 
 LLM-as-a-Judge is an imperfect, model-dependent assessment and can be inconsistent or biased. A reference answer can itself be incomplete, and a judge may miss errors or reward plausible unsupported claims. Review explanations and warnings, keep a separate evaluator where possible, and manually validate a sample in Django Admin. Automated scores are comparative evidence, not proof of answer quality.
 
@@ -213,7 +230,7 @@ python manage.py makemigrations --check --dry-run
 python manage.py test
 ```
 
-The test suite mocks model inference and LLM calls. A live benchmark requires provider credentials and sends prompts to the configured endpoint.
+For deployment, also run `python manage.py check --deploy` with production-like environment values. Tests cover PDF/DOCX/TXT ingestion and failures, CSRF-protected uploads and query flows, pipeline fallback behavior, query-history deduplication, benchmark summaries and empty states. Model inference and LLM calls are mocked; a live benchmark requires provider credentials and sends prompts to the configured endpoint.
 
 ## Limitations and future work
 

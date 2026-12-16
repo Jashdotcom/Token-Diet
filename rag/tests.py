@@ -390,6 +390,12 @@ class DashboardApiTests(TestCase):
         self.assertEqual(compare_record["results"]["version"], "latest")
         self.assertIn(other_mode.pk, {item["id"] for item in response.data})
 
+    def test_empty_query_history_returns_an_empty_list(self):
+        response = APIClient().get("/api/history/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
     def test_query_api_rejects_invalid_mode_and_empty_query(self):
         client = APIClient()
         self.assertEqual(

@@ -1,8 +1,9 @@
 from functools import lru_cache
+import os
 
 from sentence_transformers import SentenceTransformer
 
-MODEL_NAME = "all-MiniLM-L6-v2"
+MODEL_NAME = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 
 
 @lru_cache(maxsize=1)

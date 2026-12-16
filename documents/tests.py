@@ -1,4 +1,4 @@
-import tempfile
+from io import BytesIO
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -212,6 +212,17 @@ class DocumentDashboardTests(TestCase):
         self.assertEqual(response.data["statuses"]["processed"], 1)
         self.assertEqual(response.data["statuses"]["failed"], 0)
 
+    def test_document_stats_return_zeroes_for_an_empty_library(self):
+        response = self.client.get("/api/document/stats/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["document_count"], 0)
+        self.assertEqual(response.data["chunk_count"], 0)
+        self.assertEqual(
+            response.data["statuses"],
+            {"uploaded": 0, "processing": 0, "processed": 0, "failed": 0},
+        )
+
     def test_document_api_does_not_expose_delete_method(self):
         response = self.client.delete("/api/document/1/")
         self.assertEqual(response.status_code, 405)
@@ -261,6 +272,157 @@ class DocumentDashboardTests(TestCase):
         self.assertIn("Invalid source", response.data["error"])
         self.assertEqual(response.data["document"]["status"], "failed")
         self.assertEqual(Document.objects.get().status, "failed")
+
+    def test_txt_docx_and_pdf_uploads_create_chunks_and_finish_processed(self):
+        docx_content = BytesIO()
+        docx_document = DocxDocument()
+        docx_document.add_paragraph("Annual learning allowance is INR 12,000.")
+        docx_document.save(docx_content)
+
+        class PdfPage:
+            def extract_text(self):
+                return "Annual learning allowance is INR 12,000."
+
+        uploads = [
+            SimpleUploadedFile(
+                "guide.txt",
+                b"Annual learning allowance is INR 12,000.",
+                content_type="text/plain",
+            ),
+            SimpleUploadedFile(
+                "guide.docx",
+                docx_content.getvalue(),
+                content_type=(
+                    "application/vnd.openxmlformats-officedocument."
+                    "wordprocessingml.document"
+                ),
+            ),
+            SimpleUploadedFile(
+                "guide.pdf",
+                b"%PDF-1.4 test fixture",
+                content_type="application/pdf",
+            ),
+        ]
+
+        with patch(
+            "documents.ingestion.generate_embedding",
+            return_value=[1.0, 0.0],
+        ), patch("documents.services.PdfReader") as pdf_reader:
+            pdf_reader.return_value.pages = [PdfPage()]
+            for uploaded_file in uploads:
+                with self.subTest(filename=uploaded_file.name):
+                    response = self.client.post(
+                        "/api/document/",
+                        {
+                            "title": uploaded_file.name,
+                            "file_type": Path(uploaded_file.name).suffix[1:],
+                            "file": uploaded_file,
+                        },
+                        format="multipart",
+                        HTTP_ACCEPT="application/json",
+                    )
+                    self.assertEqual(response.status_code, 201, response.data)
+                    self.assertEqual(response.data["status"], "processed")
+                    document = Document.objects.get(title=uploaded_file.name)
+                    self.assertEqual(document.status, "processed")
+                    self.assertEqual(document.chunks.count(), 1)
+                    self.assertEqual(
+                        document.chunks.get().embedding,
+                        [1.0, 0.0],
+                    )
+
+    def test_empty_file_is_rejected_and_corrupted_uploads_are_failed(self):
+        empty_response = self.client.post(
+            "/api/document/",
+            {
+                "title": "empty.txt",
+                "file_type": "txt",
+                "file": SimpleUploadedFile("empty.txt", b""),
+            },
+            format="multipart",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(empty_response.status_code, 400)
+        self.assertIn("empty", str(empty_response.data).lower())
+        self.assertFalse(Document.objects.exists())
+
+        uploads = [
+            ("blank.txt", b" \n\t", "txt"),
+            ("corrupted.docx", b"not a DOCX archive", "docx"),
+            ("corrupted.pdf", b"not a PDF", "pdf"),
+        ]
+
+        for filename, contents, file_type in uploads:
+            with self.subTest(filename=filename):
+                pdf_reader_patch = (
+                    patch(
+                        "documents.services.PdfReader",
+                        side_effect=ValueError("Invalid PDF file."),
+                    )
+                    if file_type == "pdf"
+                    else patch("documents.services.PdfReader")
+                )
+                with pdf_reader_patch:
+                    response = self.client.post(
+                        "/api/document/",
+                        {
+                            "title": filename,
+                            "file_type": file_type,
+                            "file": SimpleUploadedFile(filename, contents),
+                        },
+                        format="multipart",
+                        HTTP_ACCEPT="application/json",
+                    )
+
+                self.assertEqual(
+                    response.status_code,
+                    422,
+                    getattr(response, "data", None),
+                )
+                document = Document.objects.get(title=filename)
+                self.assertEqual(document.status, "failed")
+                self.assertEqual(document.chunks.count(), 0)
+                self.assertTrue(response.data["error"])
+
+    def test_document_upload_endpoint_enforces_csrf(self):
+        csrf_client = APIClient(enforce_csrf_checks=True)
+        page_response = csrf_client.get("/documents/")
+        self.assertEqual(page_response.status_code, 200)
+        token = csrf_client.cookies["csrftoken"].value
+        upload_data = {
+            "title": "CSRF guide",
+            "file_type": "txt",
+            "file": SimpleUploadedFile("csrf.txt", b"CSRF protected upload."),
+        }
+
+        rejected = csrf_client.post(
+            "/api/document/",
+            upload_data,
+            format="multipart",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(rejected.status_code, 403)
+
+        upload_data["file"] = SimpleUploadedFile(
+            "csrf.txt",
+            b"CSRF protected upload.",
+        )
+
+        def mark_processed(document):
+            document.status = "processed"
+            document.save(update_fields=["status"])
+
+        with patch("documents.views.ingest_document") as ingest:
+            ingest.side_effect = mark_processed
+            accepted = csrf_client.post(
+                "/api/document/",
+                upload_data,
+                format="multipart",
+                HTTP_ACCEPT="application/json",
+                HTTP_X_CSRFTOKEN=token,
+            )
+
+        self.assertEqual(accepted.status_code, 201, accepted.content)
 
     @override_settings(DEBUG=False)
     def test_production_document_endpoint_does_not_render_browsable_html(self):
