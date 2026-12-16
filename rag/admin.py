@@ -64,12 +64,28 @@ class BenchmarkResultInline(admin.TabularInline):
         "automated_evaluation_status",
         "automated_evaluation",
         "evaluation_error",
+        "quality_evaluation_status",
+        "auto_similarity_score",
+        "judge_normal_score",
+        "judge_diet_score",
+        "judge_verdict",
+        "judge_rationale",
+        "evaluated_at",
+        "quality_evaluation_error",
     )
     readonly_fields = (
         "question_id",
         "automated_evaluation_status",
         "automated_evaluation",
         "evaluation_error",
+        "quality_evaluation_status",
+        "auto_similarity_score",
+        "judge_normal_score",
+        "judge_diet_score",
+        "judge_verdict",
+        "judge_rationale",
+        "evaluated_at",
+        "quality_evaluation_error",
     )
 
 
@@ -78,6 +94,25 @@ class BenchmarkRunAdmin(admin.ModelAdmin):
     list_display = ("id", "created_at", "dataset_name")
     readonly_fields = ("created_at", "configuration", "summary")
     inlines = [BenchmarkResultInline]
+    actions = ("run_answer_quality_evaluation",)
+
+    @admin.action(description="Run answer quality evaluation")
+    def run_answer_quality_evaluation(self, request, queryset):
+        from .quality_evaluation import evaluate_benchmark_run_quality
+
+        totals = {"evaluated": 0, "failed": 0, "skipped": 0, "unchanged": 0}
+        for run in queryset:
+            counts = evaluate_benchmark_run_quality(run)
+            for key, value in counts.items():
+                totals[key] += value
+        self.message_user(
+            request,
+            (
+                f"Answer-quality evaluation: {totals['evaluated']} evaluated, "
+                f"{totals['failed']} failed, {totals['skipped']} skipped, "
+                f"{totals['unchanged']} unchanged."
+            ),
+        )
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
@@ -96,8 +131,14 @@ class BenchmarkResultAdmin(admin.ModelAdmin):
         "run",
         "evaluation_status",
         "automated_evaluation_status",
+        "quality_evaluation_status",
     )
-    list_filter = ("evaluation_status", "automated_evaluation_status", "run")
+    list_filter = (
+        "evaluation_status",
+        "automated_evaluation_status",
+        "quality_evaluation_status",
+        "run",
+    )
     search_fields = ("question", "expected_answer", "normal_answer", "diet_answer")
     readonly_fields = (
         "run",
@@ -107,6 +148,14 @@ class BenchmarkResultAdmin(admin.ModelAdmin):
         "automated_evaluation_status",
         "automated_evaluation",
         "evaluation_error",
+        "quality_evaluation_status",
+        "quality_evaluation_error",
+        "auto_similarity_score",
+        "judge_normal_score",
+        "judge_diet_score",
+        "judge_verdict",
+        "judge_rationale",
+        "evaluated_at",
     )
     fields = (
         "run",
@@ -120,6 +169,14 @@ class BenchmarkResultAdmin(admin.ModelAdmin):
         "automated_evaluation_status",
         "automated_evaluation",
         "evaluation_error",
+        "quality_evaluation_status",
+        "quality_evaluation_error",
+        "auto_similarity_score",
+        "judge_normal_score",
+        "judge_diet_score",
+        "judge_verdict",
+        "judge_rationale",
+        "evaluated_at",
     )
 
     def save_model(self, request, obj, form, change):

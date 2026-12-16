@@ -386,6 +386,12 @@ class LatestBenchmarkDashboardTests(TestCase):
             "diet_latency": None,
             "normal_quality": None,
             "diet_quality": None,
+            "auto_similarity_score": None,
+            "judge_normal_score": None,
+            "judge_diet_score": None,
+            "judge_verdict": None,
+            "judge_rationale": "",
+            "quality_evaluation_status": "not_evaluated",
         }])
 
     def test_historical_completed_runs_return_their_own_chart_data(self):
@@ -448,6 +454,11 @@ class LatestBenchmarkDashboardTests(TestCase):
                 "normal": successful_scores,
                 "token_diet": successful_diet_scores,
             },
+            quality_evaluation_status="evaluated",
+            auto_similarity_score=90,
+            judge_normal_score=4,
+            judge_diet_score=4.5,
+            judge_verdict="diet_wins",
         )
         BenchmarkResult.objects.create(
             run=run,
@@ -467,14 +478,16 @@ class LatestBenchmarkDashboardTests(TestCase):
             automated_evaluation_status="skipped",
         )
         response = self.client.get("/")
-        self.assertContains(response, '<strong id="automated-evaluation-count">1</strong>')
-        self.assertContains(response, "1 failed")
-        self.assertContains(response, "1 skipped")
-        summary = self.client.get("/api/benchmarks/latest/").data["evaluation_summary"]
+        self.assertContains(response, '<strong id="quality-evaluation-overview">1 / 3</strong>')
+        payload = self.client.get("/api/benchmarks/latest/").data
+        summary = payload["evaluation_summary"]
         self.assertEqual(summary["evaluated_count"], 1)
         self.assertEqual(summary["metrics"]["correctness"]["normal"], 4)
         self.assertEqual(summary["normal_overall"], 4)
         self.assertEqual(summary["token_diet_overall"], 4.5)
+        self.assertEqual(payload["quality_summary"]["avg_auto_similarity"], 90)
+        self.assertEqual(payload["quality_summary"]["avg_diet_judge_score"], 4.5)
+        self.assertEqual(payload["quality_summary"]["win_tie_loss"]["diet_wins"], 1)
 
     def test_latest_completed_run_wins_over_newer_incomplete_run(self):
         complete_run = BenchmarkRun.objects.create(summary={"question_count": 1})
@@ -519,6 +532,6 @@ class LatestBenchmarkDashboardTests(TestCase):
 
     def test_dashboard_has_exact_empty_state_and_keeps_admin_accessible(self):
         response = self.client.get("/")
-        self.assertContains(response, "Check answer quality manually from Django admin")
-        self.assertNotContains(response, 'href="/admin/"')
+        self.assertContains(response, "No benchmark answers have been evaluated yet.")
+        self.assertContains(response, 'href="/admin/"')
         self.assertEqual(self.client.get("/admin/login/").status_code, 200)

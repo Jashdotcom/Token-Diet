@@ -129,8 +129,73 @@ def benchmark_chart_data(run):
             "diet_quality": _number(
                 _mapping(automated_evaluation.get("token_diet")).get("overall_score")
             ) if valid_evaluation else None,
+            "auto_similarity_score": _number(result.auto_similarity_score),
+            "judge_normal_score": _number(result.judge_normal_score),
+            "judge_diet_score": _number(result.judge_diet_score),
+            "judge_verdict": result.judge_verdict,
+            "judge_rationale": result.judge_rationale,
+            "quality_evaluation_status": result.quality_evaluation_status,
         })
     return rows
+
+
+def benchmark_quality_summary(run):
+    results = list(run.results.all()) if run else []
+    auto_scores = [
+        value for row in results
+        for value in [_number(row.auto_similarity_score)]
+        if value is not None
+    ]
+    judge_rows = [
+        row for row in results
+        if row.quality_evaluation_status == "evaluated"
+        and _number(row.judge_normal_score) is not None
+        and _number(row.judge_diet_score) is not None
+    ]
+
+    def average(field):
+        values = [
+            value for row in judge_rows
+            for value in [_number(getattr(row, field))]
+            if value is not None
+        ]
+        return sum(values) / len(values) if values else None
+
+    verdicts = {
+        "diet_wins": sum(row.judge_verdict == "diet_wins" for row in judge_rows),
+        "ties": sum(row.judge_verdict == "tie" for row in judge_rows),
+        "normal_wins": sum(row.judge_verdict == "normal_wins" for row in judge_rows),
+    }
+    return {
+        "evaluated_count": len(auto_scores),
+        "judge_evaluated_count": len(judge_rows),
+        "total_cases": len(results),
+        "failed_count": sum(
+            row.quality_evaluation_status == "failed" for row in results
+        ),
+        "skipped_count": sum(
+            row.quality_evaluation_status == "skipped" for row in results
+        ),
+        "avg_auto_similarity": (
+            sum(auto_scores) / len(auto_scores) if auto_scores else None
+        ),
+        "avg_normal_judge_score": average("judge_normal_score"),
+        "avg_diet_judge_score": average("judge_diet_score"),
+        "win_tie_loss": verdicts,
+        "per_case_scores": [
+            {
+                "question_id": row.question_id,
+                "repeat_index": row.repeat_index,
+                "auto_similarity_score": _number(row.auto_similarity_score),
+                "judge_normal_score": _number(row.judge_normal_score),
+                "judge_diet_score": _number(row.judge_diet_score),
+                "judge_verdict": row.judge_verdict,
+                "judge_rationale": row.judge_rationale,
+                "status": row.quality_evaluation_status,
+            }
+            for row in results
+        ],
+    }
 
 
 def automated_quality_summary(run):
@@ -206,6 +271,7 @@ def dashboard_home(request):
         "summary": summary,
         "chart_data": benchmark_chart_data(latest_run),
         "evaluation_summary": automated_quality_summary(latest_run),
+        "quality_summary": benchmark_quality_summary(latest_run),
     }
     return render(request, "dashboard/index.html", context)
 

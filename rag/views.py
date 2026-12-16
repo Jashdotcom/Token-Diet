@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from dashboard.views import (
     automated_quality_summary,
     benchmark_chart_data,
+    benchmark_quality_summary,
     benchmark_run_options,
     benchmark_run_status,
     benchmark_runs,
@@ -19,6 +20,7 @@ from dashboard.views import (
 from rag.models import BenchmarkResult, BenchmarkRun, QueryHistory
 from rag.normal_rag import normal_rag
 from rag.pipeline import answer_query
+from rag.quality_evaluation import evaluate_benchmark_run_quality
 
 
 logger = logging.getLogger(__name__)
@@ -123,6 +125,16 @@ class BenchmarkResultView(APIView):
             "automated_evaluation": result.automated_evaluation,
             "evaluation_error": result.evaluation_error,
             "manual_evaluation": result.manual_evaluation,
+            "quality_evaluation_status": result.quality_evaluation_status,
+            "quality_evaluation_error": result.quality_evaluation_error,
+            "auto_similarity_score": result.auto_similarity_score,
+            "judge_normal_score": result.judge_normal_score,
+            "judge_diet_score": result.judge_diet_score,
+            "judge_verdict": result.judge_verdict,
+            "judge_rationale": result.judge_rationale,
+            "evaluated_at": (
+                result.evaluated_at.isoformat() if result.evaluated_at else None
+            ),
         })
 
 
@@ -134,6 +146,7 @@ class LatestBenchmarkView(APIView):
             "run": _serialize_benchmark_run(run) if run else None,
             "charts": benchmark_chart_data(run),
             "evaluation_summary": automated_quality_summary(run),
+            "quality_summary": benchmark_quality_summary(run),
             "runs": benchmark_run_options(runs),
             "latest_completed_run_id": run.pk if run else None,
         })
@@ -178,4 +191,41 @@ class BenchmarkRunInsightsView(APIView):
             "run": _serialize_benchmark_run(run),
             "charts": benchmark_chart_data(run),
             "evaluation_summary": automated_quality_summary(run),
+            "quality_summary": benchmark_quality_summary(run),
+        })
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class BenchmarkRunQualityEvaluationView(APIView):
+    def post(self, request, run_id):
+        run = get_object_or_404(
+            BenchmarkRun.objects.annotate(result_count=Count("results"))
+            .prefetch_related("results"),
+            pk=run_id,
+        )
+        if benchmark_run_status(run) != "completed":
+            return Response(
+                {"error": "Only completed benchmark runs can be evaluated."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if not isinstance(request.data, dict):
+            return Response(
+                {"error": "A JSON object is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        force = request.data.get("force", False)
+        if not isinstance(force, bool):
+            return Response(
+                {"error": "force must be a boolean."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        counts = evaluate_benchmark_run_quality(run, force=force)
+        run.refresh_from_db()
+        return Response({
+            "run": _serialize_benchmark_run(run),
+            "charts": benchmark_chart_data(run),
+            "evaluation_summary": automated_quality_summary(run),
+            "quality_summary": benchmark_quality_summary(run),
+            "evaluation_counts": counts,
         })

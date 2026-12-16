@@ -15,6 +15,13 @@ class BenchmarkRun(models.Model):
 
 
 class BenchmarkResult(models.Model):
+    QUALITY_EVALUATION_STATUSES = [
+        ("not_evaluated", "Not evaluated"),
+        ("evaluated", "Evaluated"),
+        ("failed", "Failed"),
+        ("skipped", "Skipped"),
+    ]
+
     run = models.ForeignKey(
         BenchmarkRun,
         on_delete=models.CASCADE,
@@ -44,6 +51,20 @@ class BenchmarkResult(models.Model):
     automated_evaluation = models.JSONField(default=dict, blank=True)
     evaluation_error = models.TextField(blank=True)
     manual_evaluation = models.JSONField(default=dict, blank=True)
+    quality_evaluation_status = models.CharField(
+        max_length=20,
+        choices=QUALITY_EVALUATION_STATUSES,
+        default="not_evaluated",
+        blank=True,
+        db_index=True,
+    )
+    quality_evaluation_error = models.TextField(blank=True)
+    auto_similarity_score = models.FloatField(null=True, blank=True)
+    judge_normal_score = models.FloatField(null=True, blank=True)
+    judge_diet_score = models.FloatField(null=True, blank=True)
+    judge_verdict = models.CharField(max_length=20, null=True, blank=True)
+    judge_rationale = models.TextField(blank=True)
+    evaluated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["run_id", "question_id"]
