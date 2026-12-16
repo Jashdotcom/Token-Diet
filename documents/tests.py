@@ -4,7 +4,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from docx import Document as DocxDocument
-from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
@@ -143,32 +142,18 @@ class DocumentDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Upload a document")
         self.assertContains(response, "All documents")
-        self.assertContains(response, 'href="/login/?next=/documents/"')
+        self.assertNotContains(response, "Sign in")
+        self.assertNotContains(response, "Login")
+        self.assertNotContains(response, "Sign out")
         self.assertNotContains(response, "delete-confirmation")
         self.assertNotContains(response, ">Delete<")
 
-    def test_dashboard_login_authenticates_non_staff_users(self):
-        user = get_user_model().objects.create_user(
-            username="regular",
-            password="test-password",
-        )
-        self.assertFalse(user.is_staff)
-
-        page = self.client.get("/login/?next=/documents/")
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'name="csrfmiddlewaretoken"')
-        self.assertContains(page, 'name="username"')
-        response = self.client.post(
-            "/login/",
-            {
-                "username": "regular",
-                "password": "test-password",
-                "next": "/documents/",
-            },
-        )
-
-        self.assertRedirects(response, "/documents/")
-        self.assertTrue(self.client.get("/documents/").wsgi_request.user.is_authenticated)
+    def test_dashboard_home_has_no_login_navigation(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Sign in")
+        self.assertNotContains(response, "Login")
+        self.assertNotContains(response, "Sign out")
 
     def test_document_api_lists_stored_status_and_metadata(self):
         document = Document.objects.create(
