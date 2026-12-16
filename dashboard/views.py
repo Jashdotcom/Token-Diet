@@ -175,21 +175,26 @@ def benchmark_insights_summary(rows):
             latency_change = 0
 
     completed_statuses = {"answered", "empty_context"}
-    metric_fields = (
-        "normal_prompt",
-        "diet_prompt",
-        "normal_total",
-        "diet_total",
-        "normal_latency",
-        "diet_latency",
-    )
+    normal_metric_fields = ("normal_prompt", "normal_total", "normal_latency")
+    diet_metric_fields = ("diet_prompt", "diet_total", "diet_latency")
+
+    def completed_count(status_field, metric_fields):
+        return sum(
+            row.get(status_field) in completed_statuses
+            and all(_number(row.get(field)) is not None for field in metric_fields)
+            for row in cases
+        )
+
     cases_with_na = [
         case_id
         for case_id, row in zip(case_ids, cases)
         if (
             row.get("normal_status") not in completed_statuses
             or row.get("diet_status") not in completed_statuses
-            or any(_number(row.get(field)) is None for field in metric_fields)
+            or any(
+                _number(row.get(field)) is None
+                for field in normal_metric_fields + diet_metric_fields
+            )
             or (
                 _number(row.get("normal_prompt")) == 0
                 and _number(row.get("diet_prompt")) is not None
@@ -215,12 +220,8 @@ def benchmark_insights_summary(rows):
         "average_normal_latency_seconds": normal_latency_average,
         "average_diet_latency_seconds": diet_latency_average,
         "latency_change_percentage": latency_change,
-        "normal_completed_cases": sum(
-            row.get("normal_status") in completed_statuses for row in cases
-        ),
-        "diet_completed_cases": sum(
-            row.get("diet_status") in completed_statuses for row in cases
-        ),
+        "normal_completed_cases": completed_count("normal_status", normal_metric_fields),
+        "diet_completed_cases": completed_count("diet_status", diet_metric_fields),
         "cases_with_na": cases_with_na,
     }
 

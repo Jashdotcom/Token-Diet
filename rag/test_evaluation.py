@@ -476,11 +476,36 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertEqual(insights["average_normal_latency_seconds"], 2)
         self.assertAlmostEqual(insights["average_diet_latency_seconds"], 7 / 3)
         self.assertAlmostEqual(insights["latency_change_percentage"], -16.6666667)
-        self.assertEqual(insights["normal_completed_cases"], 13)
-        self.assertEqual(insights["diet_completed_cases"], 12)
+        self.assertEqual(insights["normal_completed_cases"], 3)
+        self.assertEqual(insights["diet_completed_cases"], 3)
         self.assertIn("rag-006", insights["cases_with_na"])
         self.assertIn("rag-004", insights["cases_with_na"])
         self.assertNotIn("rag-014", insights["cases_with_na"])
+
+    def test_coverage_excludes_a_case_with_missing_diet_metrics(self):
+        run = BenchmarkRun.objects.create(summary={"question_count": 13})
+        for index in range(1, 14):
+            diet_prompt = None if index == 6 else 80
+            BenchmarkResult.objects.create(
+                run=run,
+                question_id=f"rag-{index:03d}",
+                question=f"Question {index}",
+                normal_status="answered",
+                diet_status="answered",
+                normal_metrics={
+                    "token_usage": {"prompt_tokens": 100, "total_tokens": 150},
+                    "total_response_seconds": 1.5,
+                },
+                diet_metrics={
+                    "token_usage": {"prompt_tokens": diet_prompt, "total_tokens": 120},
+                    "total_response_seconds": 1.2,
+                },
+            )
+
+        insights = self.client.get("/api/benchmarks/latest/").data["insights"]
+        self.assertEqual(insights["normal_completed_cases"], 13)
+        self.assertEqual(insights["diet_completed_cases"], 12)
+        self.assertEqual(insights["cases_with_na"], ["rag-006"])
 
     def test_historical_completed_runs_return_their_own_chart_data(self):
         run_ids = []
@@ -582,6 +607,8 @@ class LatestBenchmarkDashboardTests(TestCase):
         )
         self.assertContains(dashboard, "Per-case breakdown (13 cases)")
         self.assertContains(dashboard, "What is Retrieval-Augmented Generation (RAG)?")
+        self.assertContains(dashboard, 'id="insight-latency-normal"')
+        self.assertContains(dashboard, 'id="insight-coverage-diet"')
         self.assertNotContains(dashboard, 'id="prompt-chart"')
 
     def test_dashboard_has_pipeline_empty_state_without_quality_ui(self):

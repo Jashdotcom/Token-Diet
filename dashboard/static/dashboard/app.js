@@ -244,8 +244,10 @@
 
     const normalLatency = data.average_normal_latency_seconds;
     const dietLatency = data.average_diet_latency_seconds;
-    document.getElementById("insight-latency-average").textContent =
-      `Normal ${Number.isFinite(normalLatency) ? `${formatNumber(normalLatency, 2)}s` : "N/A"} · Diet ${Number.isFinite(dietLatency) ? `${formatNumber(dietLatency, 2)}s` : "N/A"}`;
+    document.getElementById("insight-latency-normal").textContent =
+      `Normal = ${Number.isFinite(normalLatency) ? formatNumber(normalLatency, 2) : "N/A"} secs`;
+    document.getElementById("insight-latency-diet").textContent =
+      `Diet = ${Number.isFinite(dietLatency) ? formatNumber(dietLatency, 2) : "N/A"} secs`;
     const latencyChange = data.latency_change_percentage;
     const latencyDescription = !Number.isFinite(latencyChange)
       ? "N/A"
@@ -257,12 +259,14 @@
     document.getElementById("insight-latency-change").textContent = latencyDescription;
 
     const caseCount = Number.isInteger(data.case_count) ? data.case_count : 13;
-    document.getElementById("insight-coverage").textContent =
-      `Diet ${data.diet_completed_cases || 0}/${caseCount} · Normal ${data.normal_completed_cases || 0}/${caseCount}`;
+    document.getElementById("insight-coverage-normal").textContent =
+      `Normal = ${data.normal_completed_cases || 0}/${caseCount}`;
+    document.getElementById("insight-coverage-diet").textContent =
+      `Diet = ${data.diet_completed_cases || 0}/${caseCount}`;
     const missingCases = Array.isArray(data.cases_with_na) ? data.cases_with_na : [];
     const missingText = missingCases.length
       ? `N/A: ${missingCases.join(", ")}`
-      : "All cases have complete metrics";
+      : "All cases complete";
     const missingNode = document.getElementById("insight-na-cases");
     missingNode.textContent = missingText;
     missingNode.title = missingText;
