@@ -158,21 +158,43 @@
     return node ? JSON.parse(node.textContent || "[]") : [];
   }
 
+  const benchmarkQuestionIds = Array.from(
+    { length: 13 },
+    (_, index) => `rag-${String(index + 1).padStart(3, "0")}`
+  );
+
+  function normalizeBenchmarkRows(data) {
+    if (!Array.isArray(data) || !data.length) return [];
+    const rowsByQuestion = new Map();
+    data.forEach((item) => {
+      if (!item || typeof item.question_id !== "string") return;
+      const match = /^rag-(\d+)$/i.exec(item.question_id.trim());
+      if (!match) return;
+      const questionNumber = Number(match[1]);
+      if (questionNumber < 1 || questionNumber > benchmarkQuestionIds.length) return;
+      const questionId = benchmarkQuestionIds[questionNumber - 1];
+      if (!rowsByQuestion.has(questionId)) {
+        rowsByQuestion.set(questionId, { ...item, question_id: questionId });
+      }
+    });
+    if (!rowsByQuestion.size) return [];
+    return benchmarkQuestionIds.map(
+      (questionId) => rowsByQuestion.get(questionId) || { question_id: questionId }
+    );
+  }
+
   function renderChart(containerId, data, firstKey, secondKey, unit) {
     const container = document.getElementById(containerId);
     container.replaceChildren();
-    const valid = data.filter((item) =>
-      Number.isFinite(item[firstKey]) || Number.isFinite(item[secondKey])
-    );
-    if (!valid.length) {
+    if (!data.length) {
       container.appendChild(element("p", "empty-note", "No measured data available."));
       return;
     }
-    const values = valid.flatMap((item) =>
+    const values = data.flatMap((item) =>
       [item[firstKey], item[secondKey]].filter(Number.isFinite)
     );
-    const max = Math.max(...values, 1);
-    valid.slice(0, 12).forEach((item) => {
+    const max = Math.max(...values, 0);
+    data.forEach((item) => {
       const row = element("div", "chart-row");
       row.appendChild(element("span", "chart-label", item.question_id));
       const pair = element("div", "bar-pair");
@@ -188,7 +210,10 @@
         const track = element("span", "bar-track");
         const fill = element("span", `bar-fill${isDiet ? " diet" : ""}`);
         const value = Number(item[key]);
-        fill.style.width = `${Math.max(1, (value / max) * 100)}%`;
+        const percentage = max > 0
+          ? Math.min(100, Math.max(0, (value / max) * 100))
+          : 0;
+        fill.style.width = `${percentage}%`;
         fill.title = `${label}: ${value}${unit}`;
         track.appendChild(fill);
         line.appendChild(track);
@@ -203,39 +228,50 @@
   function renderReductionChart(data) {
     const container = document.getElementById("reduction-chart");
     container.replaceChildren();
-    const valid = data.filter((item) => Number.isFinite(item.reduction));
-    if (!valid.length) {
+    if (!data.length) {
       container.appendChild(element("p", "empty-note", "No measured data available."));
       return;
     }
-    const max = Math.max(...valid.map((item) => Math.abs(item.reduction)), 1);
-    valid.slice(0, 12).forEach((item) => {
+    data.forEach((item) => {
       const row = element("div", "chart-row");
       row.appendChild(element("span", "chart-label", item.question_id));
       const line = element("div", "bar-line");
       line.appendChild(element("span", "bar-name", "Saved"));
       const track = element("span", "bar-track");
+      if (!Number.isFinite(item.reduction)) {
+        line.appendChild(track);
+        line.appendChild(element("span", "bar-value", "N/A"));
+        row.appendChild(line);
+        container.appendChild(row);
+        return;
+      }
       const fill = element("span", `bar-fill${item.reduction < 0 ? " negative" : " diet"}`);
-      fill.style.width = `${Math.max(1, (Math.abs(item.reduction) / max) * 100)}%`;
+      const percentage = Math.min(100, Math.abs(item.reduction));
+      fill.style.width = `${percentage}%`;
       fill.title = `${item.reduction.toFixed(1)}% prompt-token reduction`;
       track.appendChild(fill);
       line.appendChild(track);
-      line.appendChild(element("span", "bar-value", `${item.reduction.toFixed(1)}%`));
+      line.appendChild(element("span", "bar-value tabular-nums", `${item.reduction.toFixed(1)}%`));
       row.appendChild(line);
       container.appendChild(row);
     });
   }
 
   function renderBenchmarkData(data) {
-    renderChart("prompt-chart", data, "normal_prompt", "diet_prompt", " tokens");
-    renderChart("total-chart", data, "normal_total", "diet_total", " tokens");
-    renderChart("latency-chart", data, "normal_latency", "diet_latency", " s");
-    const reductionData = data.map((item) => {
-      if (!Number.isFinite(item.normal_prompt) || !Number.isFinite(item.diet_prompt) || item.normal_prompt <= 0) return null;
-      return { question_id: item.question_id, reduction: ((item.normal_prompt - item.diet_prompt) / item.normal_prompt) * 100 };
-    }).filter(Boolean);
+    const rows = normalizeBenchmarkRows(data);
+    renderChart("prompt-chart", rows, "normal_prompt", "diet_prompt", " tokens");
+    renderChart("total-chart", rows, "normal_total", "diet_total", " tokens");
+    renderChart("latency-chart", rows, "normal_latency", "diet_latency", " s");
+    const reductionData = rows.map((item) => ({
+      question_id: item.question_id,
+      reduction: Number.isFinite(item.normal_prompt) &&
+        Number.isFinite(item.diet_prompt) &&
+        item.normal_prompt > 0
+        ? ((item.normal_prompt - item.diet_prompt) / item.normal_prompt) * 100
+        : null,
+    }));
     renderReductionChart(reductionData);
-    const qualityData = data.map((item) => ({
+    const qualityData = rows.map((item) => ({
       question_id: item.question_id,
       normal: item.normal_quality,
       diet: item.diet_quality,
@@ -294,6 +330,12 @@
   const benchmarkErrorMessage = document.getElementById("benchmark-error-message");
   const benchmarkSelector = document.getElementById("benchmark-run-selector");
   const benchmarkRunLabel = document.getElementById("benchmark-run-label");
+  let isLoading = false;
+
+  function setBenchmarkLoading(value) {
+    isLoading = value;
+    benchmarkLoading.hidden = !isLoading;
+  }
 
   async function fetchBenchmarkJSON(url) {
     let response;
@@ -318,7 +360,7 @@
   }
 
   function setBenchmarkError(message) {
-    benchmarkLoading.hidden = true;
+    setBenchmarkLoading(false);
     benchmarkEmpty.hidden = true;
     benchmarkErrorMessage.textContent = message;
     benchmarkError.hidden = false;
@@ -351,7 +393,7 @@
   }
 
   async function loadBenchmarkRun(runId) {
-    benchmarkLoading.hidden = false;
+    setBenchmarkLoading(true);
     benchmarkLoading.textContent = "Loading benchmark insights…";
     benchmarkEmpty.hidden = true;
     benchmarkError.hidden = true;
@@ -362,7 +404,7 @@
     } catch (error) {
       setBenchmarkError(error.message);
     } finally {
-      benchmarkLoading.hidden = true;
+      setBenchmarkLoading(false);
       if (benchmarkSelector) benchmarkSelector.disabled = false;
     }
   }
@@ -373,7 +415,7 @@
     renderQualitySummary({});
     updateSummaryCards({});
     benchmarkRunLabel.textContent = "No completed benchmark runs";
-    benchmarkLoading.hidden = true;
+    setBenchmarkLoading(false);
     benchmarkError.hidden = true;
     benchmarkEmpty.textContent = incompleteRuns
       ? "No benchmark results available. Finish the incomplete benchmark run to view insights."
@@ -412,7 +454,7 @@
   async function refreshBenchmarkRuns() {
     if (refreshInProgress) return;
     refreshInProgress = true;
-    benchmarkLoading.hidden = false;
+    setBenchmarkLoading(true);
     benchmarkLoading.textContent = "Loading benchmark insights…";
     benchmarkError.hidden = true;
     const previousLatest = latestCompletedRunId;
@@ -445,7 +487,7 @@
     } catch (error) {
       setBenchmarkError(error.message);
     } finally {
-      benchmarkLoading.hidden = true;
+      setBenchmarkLoading(false);
       refreshInProgress = false;
     }
   }
