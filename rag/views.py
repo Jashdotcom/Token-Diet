@@ -2,6 +2,7 @@ import logging
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
@@ -23,6 +24,10 @@ from rag.pipeline import answer_query
 
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_history_question(question):
+    return " ".join(question.split()).casefold()
 
 
 def _serialize_history(record):
@@ -54,12 +59,14 @@ class QueryView(APIView):
         if not isinstance(top_k, int) or isinstance(top_k, bool) or not 1 <= top_k <= 20:
             return Response({"error": "top_k must be an integer from 1 to 20."}, status=status.HTTP_400_BAD_REQUEST)
 
+        query_text = query.strip()
+        normalized_query = _normalize_history_question(query_text)
         results = {}
         pipelines = []
         if mode in {"normal", "compare"}:
-            pipelines.append(("normal", lambda: normal_rag(query.strip(), top_k=top_k)))
+            pipelines.append(("normal", lambda: normal_rag(query_text, top_k=top_k)))
         if mode in {"token_diet", "compare"}:
-            pipelines.append(("token_diet", lambda: answer_query(query.strip(), top_k=top_k)))
+            pipelines.append(("token_diet", lambda: answer_query(query_text, top_k=top_k)))
 
         for pipeline_name, run_pipeline in pipelines:
             try:
@@ -70,11 +77,28 @@ class QueryView(APIView):
                     "error": "The pipeline could not complete this query. Check the server logs for details."
                 }
 
-        record = QueryHistory.objects.create(
-            question=query.strip(),
-            mode=mode,
-            results=results,
+        record = next(
+            (
+                item
+                for item in QueryHistory.objects.filter(mode=mode)
+                .only("pk", "question", "created_at")
+                .order_by("-created_at", "-pk")
+                .iterator()
+                if _normalize_history_question(item.question) == normalized_query
+            ),
+            None,
         )
+        if record is None:
+            record = QueryHistory.objects.create(
+                question=query_text,
+                mode=mode,
+                results=results,
+            )
+        else:
+            record.question = query_text
+            record.results = results
+            record.created_at = timezone.now()
+            record.save(update_fields=["question", "results", "created_at"])
         response_data = {
             "id": record.pk,
             "query": record.question,
@@ -94,11 +118,22 @@ class QueryView(APIView):
 @method_decorator(csrf_protect, name="dispatch")
 class QueryHistoryView(APIView):
     def get(self, request):
-        records = QueryHistory.objects.all()
+        records = QueryHistory.objects.order_by("-created_at", "-pk")
         search = request.query_params.get("q", "").strip()
         if search:
             records = records.filter(Q(question__icontains=search))
-        return Response([_serialize_history(item) for item in records[:50]])
+
+        unique_records = []
+        seen_queries = set()
+        for item in records.iterator():
+            query_key = (item.mode, _normalize_history_question(item.question))
+            if query_key in seen_queries:
+                continue
+            seen_queries.add(query_key)
+            unique_records.append(item)
+            if len(unique_records) == 50:
+                break
+        return Response([_serialize_history(item) for item in unique_records])
 
 
 @method_decorator(csrf_protect, name="dispatch")

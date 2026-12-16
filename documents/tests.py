@@ -172,7 +172,7 @@ class DocumentDashboardTests(TestCase):
     def test_dashboard_home_has_no_login_navigation(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "dashboard/app.js?v=4")
+        self.assertContains(response, "dashboard/app.js?v=6")
         self.assertNotContains(response, "Sign in")
         self.assertNotContains(response, "Login")
         self.assertNotContains(response, "Sign out")

@@ -1,7 +1,9 @@
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from rag.admin import BenchmarkResultAdminForm
@@ -278,6 +280,76 @@ class DashboardApiTests(TestCase):
         self.assertEqual(QueryHistory.objects.count(), 1)
         self.assertEqual(QueryHistory.objects.get().results["normal"]["answer"], "answer")
         self.assertEqual(response.data["answer"], "answer")
+
+    def test_repeated_query_updates_matching_history_entry(self):
+        client = APIClient()
+        answers = [
+            {"answer": "first answer", "metrics": {}},
+            {"answer": "latest answer", "metrics": {}},
+        ]
+        with patch("rag.views.normal_rag", side_effect=answers):
+            first_response = client.post(
+                "/api/query/",
+                {"query": "What is RAG?", "mode": "normal"},
+                format="json",
+            )
+            record = QueryHistory.objects.get()
+            record.created_at = timezone.now() - timedelta(days=1)
+            record.save(update_fields=["created_at"])
+
+            second_response = client.post(
+                "/api/query/",
+                {"query": "  WHAT   IS RAG?  ", "mode": "normal"},
+                format="json",
+            )
+
+        record.refresh_from_db()
+        self.assertEqual(QueryHistory.objects.count(), 1)
+        self.assertEqual(first_response.data["id"], second_response.data["id"])
+        self.assertEqual(record.results["normal"]["answer"], "latest answer")
+        self.assertGreater(record.created_at, timezone.now() - timedelta(minutes=1))
+        with patch("rag.views.normal_rag", return_value={"answer": "compare normal"}), patch(
+            "rag.views.answer_query", return_value={"answer": "compare diet"}
+        ):
+            compare_response = client.post(
+                "/api/query/",
+                {"query": "What is RAG?", "mode": "compare"},
+                format="json",
+            )
+        self.assertNotEqual(compare_response.data["id"], record.pk)
+        self.assertEqual(QueryHistory.objects.count(), 2)
+
+    def test_query_history_returns_latest_row_per_normalized_question_and_mode(self):
+        client = APIClient()
+        question = "How many paid annual leave days does an employee receive?"
+        older = QueryHistory.objects.create(
+            question=question,
+            mode="compare",
+            results={"version": "old"},
+        )
+        older.created_at = timezone.now() - timedelta(hours=1)
+        older.save(update_fields=["created_at"])
+        newest = QueryHistory.objects.create(
+            question=f"  {question.lower()}  ",
+            mode="compare",
+            results={"version": "latest"},
+        )
+        newest.created_at = timezone.now() - timedelta(minutes=1)
+        newest.save(update_fields=["created_at"])
+        other_mode = QueryHistory.objects.create(
+            question=question,
+            mode="normal",
+            results={"version": "normal"},
+        )
+
+        response = client.get("/api/history/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)
+        compare_record = next(item for item in response.data if item["mode"] == "compare")
+        self.assertEqual(compare_record["id"], newest.pk)
+        self.assertEqual(compare_record["results"]["version"], "latest")
+        self.assertIn(other_mode.pk, {item["id"] for item in response.data})
 
     def test_query_api_rejects_invalid_mode_and_empty_query(self):
         client = APIClient()

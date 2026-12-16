@@ -255,6 +255,18 @@
     }
   });
 
+  function formatHistoryTimestamp(timestamp) {
+    return new Date(timestamp).toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+  }
+
   async function loadHistory(search) {
     try {
       const url = new URL("/api/history/", window.location.origin);
@@ -262,21 +274,38 @@
       const response = await fetch(url, { credentials: "same-origin" });
       if (!response.ok) throw new Error("Unable to load query history.");
       const rows = await response.json();
+      const seenQueries = new Set();
+      const uniqueRows = rows.filter((row) => {
+        const normalizedQuestion = String(row.question || "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .toLowerCase();
+        const key = JSON.stringify([row.mode, normalizedQuestion]);
+        if (seenQueries.has(key)) return false;
+        seenQueries.add(key);
+        return true;
+      });
       historyList.replaceChildren();
-      if (!rows.length) {
+      if (!uniqueRows.length) {
         historyList.appendChild(element("p", "empty-note", "No saved queries found."));
         return;
       }
-      rows.forEach((row) => {
+      uniqueRows.forEach((row) => {
         const button = element("button", "history-item");
         button.type = "button";
         button.appendChild(element("span", "history-question", row.question));
-        button.appendChild(element("span", "history-meta", `${row.mode.replace("_", " ")} · ${new Date(row.created_at).toLocaleString()}`));
+        button.appendChild(
+          element(
+            "span",
+            "history-meta",
+            `${row.mode.replace("_", " ")} · ${formatHistoryTimestamp(row.created_at)}`
+          )
+        );
         button.addEventListener("click", () => {
           renderResults({ results: row.results }, resultsContainer);
           setTextContent(
             queryStatus,
-            `Opened saved query from ${new Date(row.created_at).toLocaleString()}.`
+            `Opened saved query from ${formatHistoryTimestamp(row.created_at)}.`
           );
           document.getElementById("query-input").value = row.question;
           window.scrollTo({ top: form.offsetTop - 90, behavior: "smooth" });
