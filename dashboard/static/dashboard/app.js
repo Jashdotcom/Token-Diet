@@ -33,6 +33,32 @@
     pills.appendChild(element("span", "metric-pill", `${label}: ${shown}${suffix || ""}`));
   }
 
+  function appendAnswerMarkdown(target, answer) {
+    const boldPattern = /\*\*([^*]+)\*\*/g;
+    let cursor = 0;
+    let match;
+    while ((match = boldPattern.exec(answer)) !== null) {
+      if (match.index > cursor) {
+        target.appendChild(document.createTextNode(answer.slice(cursor, match.index)));
+      }
+      const strong = element("strong", "", match[1]);
+      target.appendChild(strong);
+      cursor = boldPattern.lastIndex;
+    }
+    if (cursor < answer.length) {
+      target.appendChild(document.createTextNode(answer.slice(cursor)));
+    }
+  }
+
+  function renderAnswer(answer, pipeline) {
+    const callout = element("section", `answer-callout answer-callout-${pipeline}`);
+    callout.appendChild(element("span", "answer-label", "GENERATED ANSWER"));
+    const text = element("p", "answer-text");
+    appendAnswerMarkdown(text, String(answer || "No answer returned."));
+    callout.appendChild(text);
+    return callout;
+  }
+
   function chunkTokenCount(content) {
     const trimmed = content.trim();
     return trimmed ? trimmed.split(/\s+/).length : 0;
@@ -167,11 +193,12 @@
     heading.appendChild(element("span", "", name));
     card.appendChild(heading);
     if (result.error) {
-      card.appendChild(element("p", "answer-text", result.error));
+      card.appendChild(element("p", "pipeline-error", result.error));
       return card;
     }
 
-    card.appendChild(element("p", "answer-text", result.answer || "No answer returned."));
+    const answerVariant = name === "NORMAL RAG" ? "normal" : "token-diet";
+    card.appendChild(renderAnswer(result.answer, answerVariant));
     const metrics = result.metrics || {};
     const usage = metrics.token_usage || {};
     const pills = element("div", "metric-pills");

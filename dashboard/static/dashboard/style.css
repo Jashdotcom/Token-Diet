@@ -65,8 +65,15 @@ textarea::placeholder, input::placeholder { color: #9aa5a5; }
 .result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .result-card { border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
 .result-card h3 { margin: 0 0 9px; display: flex; justify-content: space-between; }
-.answer-text { white-space: pre-wrap; font-size: 13px; color: #314143; }
-.metric-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.answer-callout { margin: 0 0 12px; border: 1px solid #e2e8f0; border-left-width: 4px; border-radius: 8px; padding: 13px 15px; }
+.answer-callout-normal { border-left-color: #64748b; background: #f8fafc; }
+.answer-callout-token-diet { border-color: #a7f3d0; border-left-color: #059669; background: rgba(236, 253, 245, .75); }
+.answer-label { display: block; color: #64748b; font-size: 10px; font-weight: 750; letter-spacing: .8px; }
+.answer-callout-token-diet .answer-label { color: #047857; }
+.answer-text { margin: 7px 0 0; color: #0f172a; font-size: 15px; font-weight: 500; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-text strong { font-weight: 750; }
+.pipeline-error { margin: 0; color: #9f3434; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.metric-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
 .metric-pill { background: #f1f6f5; border-radius: 5px; padding: 4px 7px; color: #48605c; font-size: 10px; }
 .result-card details.context-details { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; }
 .result-card summary { cursor: pointer; font-weight: 650; }
