@@ -57,8 +57,20 @@ class BenchmarkResultInline(admin.TabularInline):
     model = BenchmarkResult
     form = BenchmarkResultAdminForm
     extra = 0
-    fields = ("question_id", "evaluation_status", "manual_evaluation")
-    readonly_fields = ("question_id",)
+    fields = (
+        "question_id",
+        "evaluation_status",
+        "manual_evaluation",
+        "automated_evaluation_status",
+        "automated_evaluation",
+        "evaluation_error",
+    )
+    readonly_fields = (
+        "question_id",
+        "automated_evaluation_status",
+        "automated_evaluation",
+        "evaluation_error",
+    )
 
 
 @admin.register(BenchmarkRun)
@@ -79,10 +91,23 @@ class BenchmarkRunAdmin(admin.ModelAdmin):
 @admin.register(BenchmarkResult)
 class BenchmarkResultAdmin(admin.ModelAdmin):
     form = BenchmarkResultAdminForm
-    list_display = ("question_id", "run", "evaluation_status")
-    list_filter = ("evaluation_status", "run")
+    list_display = (
+        "question_id",
+        "run",
+        "evaluation_status",
+        "automated_evaluation_status",
+    )
+    list_filter = ("evaluation_status", "automated_evaluation_status", "run")
     search_fields = ("question", "expected_answer", "normal_answer", "diet_answer")
-    readonly_fields = ("run", "question_id", "question", "expected_answer")
+    readonly_fields = (
+        "run",
+        "question_id",
+        "question",
+        "expected_answer",
+        "automated_evaluation_status",
+        "automated_evaluation",
+        "evaluation_error",
+    )
     fields = (
         "run",
         "question_id",
@@ -92,11 +117,17 @@ class BenchmarkResultAdmin(admin.ModelAdmin):
         "diet_answer",
         "evaluation_status",
         "manual_evaluation",
+        "automated_evaluation_status",
+        "automated_evaluation",
+        "evaluation_error",
     )
 
     def save_model(self, request, obj, form, change):
-        if obj.manual_evaluation:
-            obj.evaluation_status = "manually_reviewed"
+        obj.evaluation_status = (
+            "manually_reviewed"
+            if obj.manual_evaluation
+            else "requires_manual_review"
+        )
         super().save_model(request, obj, form, change)
 
         results = list(obj.run.results.values(

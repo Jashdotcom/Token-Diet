@@ -1,9 +1,12 @@
 import tempfile
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 from docx import Document as DocxDocument
-from django.test import SimpleTestCase, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
+from rest_framework.test import APIClient
 
 from documents.chunking import chunk_text
 from documents.models import Chunk, Document
@@ -123,3 +126,84 @@ class RetrievalTests(TestCase):
     def test_cosine_similarity_handles_zero_and_mismatched_vectors(self):
         self.assertEqual(cosine_similarity([0, 0], [1, 0]), 0.0)
         self.assertEqual(cosine_similarity([1], [1, 0]), 0.0)
+
+
+class DocumentDashboardTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.media_directory = tempfile.TemporaryDirectory()
+        self.media_settings = override_settings(MEDIA_ROOT=self.media_directory.name)
+        self.media_settings.enable()
+        self.addCleanup(self.media_settings.disable)
+        self.addCleanup(self.media_directory.cleanup)
+
+    def test_dashboard_documents_page_is_available(self):
+        response = self.client.get("/documents/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Upload a document")
+        self.assertContains(response, "All documents")
+
+    def test_document_api_lists_stored_status_and_metadata(self):
+        document = Document.objects.create(
+            title="Guide",
+            file="documents/guide.txt",
+            file_type="txt",
+            status="processing",
+        )
+        response = self.client.get("/api/document/", HTTP_ACCEPT="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]["id"], document.pk)
+        self.assertEqual(response.data[0]["status"], "processing")
+        self.assertEqual(response.data[0]["file_type"], "txt")
+        self.assertIn("uploaded_at", response.data[0])
+
+    @patch("documents.views.ingest_document")
+    def test_upload_reports_successful_processing_and_keeps_api_response_shape(
+        self, ingest
+    ):
+        def process(document):
+            document.status = "processed"
+            document.save(update_fields=["status"])
+
+        ingest.side_effect = process
+        response = self.client.post(
+            "/api/document/",
+            {
+                "title": "New guide",
+                "file_type": "txt",
+                "file": SimpleUploadedFile("guide.txt", b"Useful source text."),
+            },
+            format="multipart",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["status"], "processed")
+        self.assertEqual(Document.objects.get().status, "processed")
+
+    @patch("documents.views.ingest_document")
+    def test_upload_processing_failure_is_returned_and_persisted(self, ingest):
+        def fail(document):
+            document.status = "failed"
+            document.save(update_fields=["status"])
+            raise ValueError("Invalid source")
+
+        ingest.side_effect = fail
+        response = self.client.post(
+            "/api/document/",
+            {
+                "title": "Broken guide",
+                "file_type": "txt",
+                "file": SimpleUploadedFile("broken.txt", b"Invalid source"),
+            },
+            format="multipart",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Invalid source", response.data["error"])
+        self.assertEqual(response.data["document"]["status"], "failed")
+        self.assertEqual(Document.objects.get().status, "failed")
+
+    @override_settings(DEBUG=False)
+    def test_production_document_endpoint_does_not_render_browsable_html(self):
+        response = self.client.get("/api/document/", HTTP_ACCEPT="text/html")
+        self.assertEqual(response["Content-Type"], "application/json")

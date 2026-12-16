@@ -161,12 +161,17 @@
   function renderChart(containerId, data, firstKey, secondKey, unit) {
     const container = document.getElementById(containerId);
     container.replaceChildren();
-    const valid = data.filter((item) => Number.isFinite(item[firstKey]) && Number.isFinite(item[secondKey]));
+    const valid = data.filter((item) =>
+      Number.isFinite(item[firstKey]) || Number.isFinite(item[secondKey])
+    );
     if (!valid.length) {
       container.appendChild(element("p", "empty-note", "No measured data available."));
       return;
     }
-    const max = Math.max(...valid.flatMap((item) => [item[firstKey], item[secondKey]]), 1);
+    const values = valid.flatMap((item) =>
+      [item[firstKey], item[secondKey]].filter(Number.isFinite)
+    );
+    const max = Math.max(...values, 1);
     valid.slice(0, 12).forEach((item) => {
       const row = element("div", "chart-row");
       row.appendChild(element("span", "chart-label", item.question_id));
@@ -174,6 +179,12 @@
       [[firstKey, "Normal", false], [secondKey, "Diet", true]].forEach(([key, label, isDiet]) => {
         const line = element("div", "bar-line");
         line.appendChild(element("span", "bar-name", label));
+        if (!Number.isFinite(item[key])) {
+          line.appendChild(element("span", "bar-track"));
+          line.appendChild(element("span", "bar-value", "N/A"));
+          pair.appendChild(line);
+          return;
+        }
         const track = element("span", "bar-track");
         const fill = element("span", `bar-fill${isDiet ? " diet" : ""}`);
         const value = Number(item[key]);
@@ -192,12 +203,13 @@
   function renderReductionChart(data) {
     const container = document.getElementById("reduction-chart");
     container.replaceChildren();
-    if (!data.length) {
+    const valid = data.filter((item) => Number.isFinite(item.reduction));
+    if (!valid.length) {
       container.appendChild(element("p", "empty-note", "No measured data available."));
       return;
     }
-    const max = Math.max(...data.map((item) => Math.abs(item.reduction)), 1);
-    data.slice(0, 12).forEach((item) => {
+    const max = Math.max(...valid.map((item) => Math.abs(item.reduction)), 1);
+    valid.slice(0, 12).forEach((item) => {
       const row = element("div", "chart-row");
       row.appendChild(element("span", "chart-label", item.question_id));
       const line = element("div", "bar-line");
@@ -214,19 +226,98 @@
     });
   }
 
+  function renderBenchmarkData(data) {
+    renderChart("prompt-chart", data, "normal_prompt", "diet_prompt", " tokens");
+    renderChart("total-chart", data, "normal_total", "diet_total", " tokens");
+    renderChart("latency-chart", data, "normal_latency", "diet_latency", " s");
+    const reductionData = data.map((item) => {
+      if (!Number.isFinite(item.normal_prompt) || !Number.isFinite(item.diet_prompt) || item.normal_prompt <= 0) return null;
+      return { question_id: item.question_id, reduction: ((item.normal_prompt - item.diet_prompt) / item.normal_prompt) * 100 };
+    }).filter(Boolean);
+    renderReductionChart(reductionData);
+    const qualityData = data.map((item) => ({
+      question_id: item.question_id,
+      normal: item.normal_quality,
+      diet: item.diet_quality,
+    }));
+    renderChart("quality-chart", qualityData, "normal", "diet", "/5");
+  }
+
+  function renderQualitySummary(summary) {
+    const evaluatedCount = Number(summary.evaluated_count) || 0;
+    const emptyMessage = document.getElementById("quality-empty-message");
+    const qualitySummary = document.getElementById("quality-summary");
+    document.getElementById("quality-evaluated-count").textContent =
+      `${evaluatedCount} evaluated`;
+    document.getElementById("automated-evaluation-count").textContent =
+      String(evaluatedCount);
+    document.getElementById("automated-evaluation-status").textContent =
+      `${Number(summary.failed_count) || 0} failed · ${Number(summary.skipped_count) || 0} skipped`;
+    emptyMessage.hidden = evaluatedCount > 0;
+    qualitySummary.hidden = evaluatedCount === 0;
+    if (!evaluatedCount) return;
+
+    Object.entries(summary.metrics || {}).forEach(([criterion, values]) => {
+      const row = qualitySummary.querySelector(`[data-criterion="${criterion}"]`);
+      if (!row) return;
+      [values.normal, values.token_diet].forEach((value, index) => {
+        row.querySelectorAll("strong")[index].textContent =
+          Number.isFinite(value) ? `${value.toFixed(2)}/5` : "N/A";
+      });
+    });
+    const overallRow = qualitySummary.querySelector('[data-criterion="overall"]');
+    [summary.normal_overall, summary.token_diet_overall].forEach((value, index) => {
+      overallRow.querySelectorAll("strong")[index].textContent =
+        Number.isFinite(value) ? `${value.toFixed(2)}/5` : "N/A";
+    });
+    const counts = [
+      `${evaluatedCount} successfully evaluated`,
+      `${Number(summary.failed_count) || 0} failed`,
+      `${Number(summary.skipped_count) || 0} skipped`,
+    ];
+    document.getElementById("quality-evaluation-counts").textContent = counts.join(" · ");
+  }
+
   const data = chartData();
-  renderChart("prompt-chart", data, "normal_prompt", "diet_prompt", " tokens");
-  renderChart("total-chart", data, "normal_total", "diet_total", " tokens");
-  renderChart("latency-chart", data, "normal_latency", "diet_latency", " s");
-  const reductionData = data.map((item) => {
-    if (!Number.isFinite(item.normal_prompt) || !Number.isFinite(item.diet_prompt) || item.normal_prompt <= 0) return null;
-    return { question_id: item.question_id, reduction: ((item.normal_prompt - item.diet_prompt) / item.normal_prompt) * 100 };
-  }).filter(Boolean);
-  renderReductionChart(reductionData);
-  const qualityData = data.map((item) => {
-    if (!Number.isFinite(item.normal_quality) || !Number.isFinite(item.diet_quality)) return null;
-    return { question_id: item.question_id, normal: item.normal_quality, diet: item.diet_quality };
-  }).filter(Boolean);
-  renderChart("quality-chart", qualityData, "normal", "diet", "/5");
+  renderBenchmarkData(data);
+  const initialEvaluationSummary = document.getElementById("evaluation-summary");
+  renderQualitySummary(initialEvaluationSummary
+    ? JSON.parse(initialEvaluationSummary.textContent || "{}")
+    : {});
+
+  async function refreshBenchmarkData() {
+    const status = document.getElementById("benchmark-refresh-status");
+    try {
+      const response = await fetch("/api/benchmarks/latest/", {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error("Unable to refresh benchmark results.");
+      const payload = await response.json();
+      renderBenchmarkData(payload.charts || []);
+      renderQualitySummary(payload.evaluation_summary || {});
+      const label = document.getElementById("benchmark-run-label");
+      label.textContent = payload.run
+        ? `Latest run · ${new Date(payload.run.created_at).toLocaleString()}`
+        : "No saved benchmark runs";
+      const summary = payload.run ? payload.run.summary || {} : {};
+      const formatMetric = (value, digits, suffix) =>
+        Number.isFinite(value) ? `${value.toFixed(digits)}${suffix}` : "N/A";
+      document.getElementById("average-prompt-reduction").textContent =
+        formatMetric(summary.average_prompt_token_reduction_percentage, 1, "%");
+      document.getElementById("aggregate-total-reduction").textContent =
+        formatMetric(summary.aggregate_total_token_reduction_percentage, 1, "%");
+      document.getElementById("average-normal-latency").textContent =
+        formatMetric(summary.average_normal_latency_seconds, 2, "s");
+      document.getElementById("average-token-diet-latency").textContent =
+        formatMetric(summary.average_token_diet_latency_seconds, 2, "s");
+      status.textContent = "";
+    } catch (error) {
+      status.textContent = "Could not refresh benchmark results; showing the last loaded data.";
+    }
+  }
+
+  refreshBenchmarkData();
+  window.setInterval(refreshBenchmarkData, 30000);
   loadHistory();
 })();

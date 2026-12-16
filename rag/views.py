@@ -7,7 +7,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from rag.models import BenchmarkResult, QueryHistory
+from dashboard.views import automated_quality_summary, benchmark_chart_data
+from rag.models import BenchmarkResult, BenchmarkRun, QueryHistory
 from rag.normal_rag import normal_rag
 from rag.pipeline import answer_query
 
@@ -110,5 +111,22 @@ class BenchmarkResultView(APIView):
             "normal_metrics": result.normal_metrics,
             "diet_metrics": result.diet_metrics,
             "evaluation_status": result.evaluation_status,
+            "automated_evaluation_status": result.automated_evaluation_status,
+            "automated_evaluation": result.automated_evaluation,
+            "evaluation_error": result.evaluation_error,
             "manual_evaluation": result.manual_evaluation,
+        })
+
+
+class LatestBenchmarkView(APIView):
+    def get(self, request):
+        run = BenchmarkRun.objects.first()
+        return Response({
+            "run": {
+                "id": run.pk,
+                "created_at": run.created_at.isoformat(),
+                "summary": run.summary,
+            } if run else None,
+            "charts": benchmark_chart_data(run),
+            "evaluation_summary": automated_quality_summary(run),
         })

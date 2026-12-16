@@ -57,6 +57,11 @@ Edit `.env` and set a secret `DJANGO_SECRET_KEY` and the provider values:
 | `LLM_API_KEY` | Provider key; do not commit it |
 | `LLM_BASE_URL` | OpenAI-compatible API URL |
 | `LLM_MODEL` | Provider model ID |
+| `EVALUATOR_LLM_API_KEY` | Optional separate judge key; falls back to `LLM_API_KEY` |
+| `EVALUATOR_LLM_BASE_URL` | Optional judge endpoint; falls back to `LLM_BASE_URL` |
+| `EVALUATOR_LLM_MODEL` | Optional separate judge model; falls back to `LLM_MODEL` |
+
+The evaluator uses the OpenAI-compatible chat-completions interface. Configure its model, endpoint, and key independently when the provider supports it. If an evaluator variable is unset, the matching answer-provider setting is used and the saved evaluation records this fallback; a separate evaluator is never claimed unless `EVALUATOR_LLM_MODEL` is set.
 
 `DB_*` names remain in the example for compatibility with custom configurations; the current default `config/settings.py` uses SQLite and does not read them. The legacy `OPENAI_API_KEY` is not read by this project.
 
@@ -72,7 +77,9 @@ The dashboard is at `http://127.0.0.1:8000/`. Admin is at `/admin/`. Do not repl
 
 ## Uploading documents
 
-Use the document API at `/api/document/` (or Django Admin) to upload `.pdf`, `.docx`, and `.txt` files. Ingestion extracts text, creates overlapping word chunks, and stores the embedding for each chunk. The dashboard shows document status, type, upload date, and chunk count.
+Use the dashboard at `/documents/` to upload `.pdf`, `.docx`, and `.txt` files and review the document title, type, upload date, and ingestion status. Ingestion extracts text, creates overlapping word chunks, and stores the embedding for each chunk. The dashboard uploads through the existing `/api/document/` endpoint; the API remains available for application clients. In production the endpoint responds with JSON rather than rendering the browsable API; local development retains the DRF browsable renderer.
+
+Uploads are processed synchronously by the current ingestion path. The saved status can be `uploaded`, `processing`, `processed`, or `failed`; processing failures are returned to the dashboard with an error message and the failed document remains listed for troubleshooting.
 
 ## Querying
 
@@ -91,7 +98,7 @@ Valid modes are `normal`, `token_diet`, and `compare`; `top_k` is an integer fro
 - **Prompt, completion, and total tokens:** provider-reported usage when available. These include prompt framing, not just retrieved context.
 - **Latency:** retrieval, compression (with scoring/filtering/redundancy subtimings), LLM generation, and end-to-end wall time are measured separately with `perf_counter`.
 - **TTFT:** marked “Not supported”; generation currently uses non-streaming API calls.
-- **Quality:** no LLM judge is configured. Each saved benchmark result is marked for manual review; scores must not be inferred from token savings. Reviewers can enter evaluation data in Django Admin.
+- **Answer quality:** LLM-as-a-Judge scores are stored separately from manual reviews. Scores do not imply certainty; inspect the answer, source, explanations, warnings, and evaluator metadata when validating results.
 
 The Normal RAG and Token-Diet prompt token values come from separate provider calls. Context counts should not be confused with provider usage.
 
@@ -115,7 +122,38 @@ python manage.py run_benchmark --top-k 10 --relevance-threshold 0.0 --redundancy
 
 Each run is persisted as `BenchmarkRun`/`BenchmarkResult` records and exported to uniquely named timestamped CSV and JSON files in `benchmark_results/`. A failed pipeline for one question is recorded and does not prevent subsequent questions from running. Aggregate reductions are calculated from the total token counts; average reductions are the mean of per-question percentages.
 
-The dashboard charts use results from the latest stored benchmark run. The charts gracefully show no data before a run. Run benchmarks only when the configured LLM endpoint is available; requests can incur provider charges and normal latency depends heavily on network and model service.
+The dashboard charts use actual stored results from the latest benchmark run: provider-reported prompt and total tokens and measured end-to-end response latency. Prompt reduction uses `(Normal prompt tokens - Token-Diet prompt tokens) / Normal prompt tokens * 100`; zero or unavailable measurements are omitted or shown as unavailable. Compression time is not used as end-to-end latency, and TTFT remains unsupported. Charts refresh automatically from the latest run while the dashboard is open. Run benchmarks only when the configured LLM endpoint is available; requests can incur provider charges and normal latency depends heavily on network and model service.
+
+## Automated answer-quality evaluation
+
+The judge evaluates saved benchmark answers only; it is not called for ordinary dashboard queries and it never changes or regenerates either answer. For each completed benchmark result it makes one independent judge request per answer, using the same question, reference answer (if present), original retrieved source context, instructions, and rubric. The evaluator sees one answer at a time without its pipeline identity. Evaluation status and errors are stored separately from `manual_evaluation`; retrying an evaluation updates the same benchmark result and preserves any manual review.
+
+The four criteria are scored from 1 to 5:
+
+- **Correctness:** factual accuracy compared with the reference answer when available and the source evidence.
+- **Relevance:** whether the response directly addresses the question without irrelevant content.
+- **Completeness:** whether important information is included; unnecessary length earns no additional credit.
+- **Faithfulness:** whether claims are supported by the supplied source context.
+
+Each score has a short explanation. The judge must return valid JSON; malformed JSON, missing explanations, non-numeric or out-of-range scores, and provider errors are recorded as evaluation failures rather than replaced with invented values. A successful result stores the model identifier, whether evaluator configuration fell back to the answer provider, rubric version, evaluation timestamp, source-context SHA-256, per-metric explanations, and warnings. Scores are calculated as the mean of the four validated metric values.
+
+Run a benchmark, then evaluate its stored answers:
+
+```powershell
+python manage.py run_benchmark
+python manage.py evaluate_benchmark --run-id 1
+```
+
+Select one question (all repeats of its ID in the run) or one exact stored result:
+
+```powershell
+python manage.py evaluate_benchmark --run-id 1 --question-id rag-001
+python manage.py evaluate_benchmark --run-id 1 --result-id 42
+```
+
+Successful evaluations are not called again by default. Failed or skipped results can be retried by running the same command; use `--force` to re-evaluate successful results. Results with incomplete pipeline answers are marked skipped. Evaluation errors never remove or alter the benchmark answers. The Answer Quality dashboard reports scores only from successfully evaluated results in the latest run, along with evaluated, failed, and skipped counts. Without completed automated evaluations, it displays **"Check answer quality manually from Django admin"**. Manual evaluation remains available in Django Admin and is not mixed into automated averages.
+
+LLM-as-a-Judge is an imperfect, model-dependent assessment and can be inconsistent or biased. A reference answer can itself be incomplete, and a judge may miss errors or reward plausible unsupported claims. Review explanations and warnings, keep a separate evaluator where possible, and manually validate a sample in Django Admin. Automated scores are comparative evidence, not proof of answer quality.
 
 ## Benchmark results
 
@@ -165,7 +203,7 @@ Open a benchmark result in Django Admin and enter both pipeline evaluations in `
 }
 ```
 
-Each criterion must be a human-entered score from 0 to 5. The overall score is the mean of the four criteria. The dashboard then reports the mean of reviewed Normal RAG and Token-Diet scores and flags question IDs where the Token-Diet score is lower.
+Each criterion must be a human-entered score from 0 to 5. The overall score is the mean of the four criteria. These manual records remain available in Django Admin and are kept distinct from automated judge scores in the dashboard.
 
 ## Tests and checks
 
@@ -181,7 +219,7 @@ The test suite mocks model inference and LLM calls. A live benchmark requires pr
 
 - Context estimates count whitespace-delimited words rather than using the provider's model tokenizer.
 - Streaming and TTFT measurement are not implemented.
-- Quality evaluation is manual; no automated correctness, relevance, completeness, or faithfulness scores are asserted.
+- LLM-as-a-Judge scores depend on the configured model and prompt; they are not ground truth and require human spot checks.
 - Retrieval computes cosine similarity against the current SQLite chunk set and is suitable for this prototype's scale, not a large corpus.
 - Compression adds local scoring/inference overhead; lower input tokens do not guarantee lower end-to-end latency.
 - Consider adding a model-appropriate tokenizer, controlled streaming measurements, validated reviewer score forms, and broader benchmark runs before making quality or speed claims.

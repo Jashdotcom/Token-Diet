@@ -13,8 +13,7 @@
     <a class="brand" href="/">Token<span>-Diet</span></a>
     <nav aria-label="Primary navigation">
       <a class="active" href="/">Overview</a>
-      <a href="/api/document/">Documents</a>
-      <a href="/admin/">Admin</a>
+      <a href="/documents/">Documents</a>
     </nav>
     <span class="system-state"><i></i> RAG workspace</span>
   </header>
@@ -26,18 +25,18 @@
         <h1>Context, measured.</h1>
         <p class="lede">Compare standard retrieval with Token-Diet compression using your own documents and benchmark runs.</p>
       </div>
-      <a class="button secondary" href="/api/document/">Manage documents <span aria-hidden="true">↗</span></a>
+      <a class="button secondary" href="/documents/">Manage documents <span aria-hidden="true">↗</span></a>
     </section>
 
     <section class="metric-grid" aria-label="Project summary">
       <article class="metric-card"><span class="metric-label">Documents</span><strong>{{ document_count }}</strong><small>{{ processed_count }} processed · {{ failed_count }} failed · {{ processing_count }} processing</small></article>
       <article class="metric-card"><span class="metric-label">Indexed chunks</span><strong>{{ chunk_count }}</strong><small>Across all stored documents</small></article>
       <article class="metric-card"><span class="metric-label">Evaluation questions</span><strong>{{ question_count }}</strong><small>Grounded evaluation dataset</small></article>
-      <article class="metric-card accent-card"><span class="metric-label">Avg. prompt-token reduction</span><strong>{% if summary.average_prompt_token_reduction_percentage != None %}{{ summary.average_prompt_token_reduction_percentage|floatformat:1 }}%{% else %}N/A{% endif %}</strong><small>Latest benchmark · average of per-question reductions</small></article>
-      <article class="metric-card"><span class="metric-label">Aggregate total-token reduction</span><strong>{% if summary.aggregate_total_token_reduction_percentage != None %}{{ summary.aggregate_total_token_reduction_percentage|floatformat:1 }}%{% else %}N/A{% endif %}</strong><small>Latest benchmark · calculated from token totals</small></article>
-      <article class="metric-card"><span class="metric-label">Normal RAG latency</span><strong>{% if summary.average_normal_latency_seconds != None %}{{ summary.average_normal_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Mean end-to-end response time</small></article>
-      <article class="metric-card"><span class="metric-label">Token-Diet latency</span><strong>{% if summary.average_token_diet_latency_seconds != None %}{{ summary.average_token_diet_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Compression overhead included</small></article>
-      <article class="metric-card"><span class="metric-label">Answer quality</span><strong>{% if summary.average_answer_quality_score != None %}{{ summary.average_answer_quality_score|floatformat:1 }}/5{% else %}N/A{% endif %}</strong><small>Manual evaluation required; no inferred scores</small></article>
+      <article class="metric-card accent-card"><span class="metric-label">Avg. prompt-token reduction</span><strong id="average-prompt-reduction">{% if summary.average_prompt_token_reduction_percentage != None %}{{ summary.average_prompt_token_reduction_percentage|floatformat:1 }}%{% else %}N/A{% endif %}</strong><small>Latest benchmark · average of per-question reductions</small></article>
+      <article class="metric-card"><span class="metric-label">Aggregate total-token reduction</span><strong id="aggregate-total-reduction">{% if summary.aggregate_total_token_reduction_percentage != None %}{{ summary.aggregate_total_token_reduction_percentage|floatformat:1 }}%{% else %}N/A{% endif %}</strong><small>Latest benchmark · calculated from token totals</small></article>
+      <article class="metric-card"><span class="metric-label">Normal RAG latency</span><strong id="average-normal-latency">{% if summary.average_normal_latency_seconds != None %}{{ summary.average_normal_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Mean end-to-end response time</small></article>
+      <article class="metric-card"><span class="metric-label">Token-Diet latency</span><strong id="average-token-diet-latency">{% if summary.average_token_diet_latency_seconds != None %}{{ summary.average_token_diet_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Compression overhead included</small></article>
+      <article class="metric-card"><span class="metric-label">Automated evaluations</span><strong id="automated-evaluation-count">{{ evaluation_summary.evaluated_count }}</strong><small id="automated-evaluation-status">{{ evaluation_summary.failed_count }} failed · {{ evaluation_summary.skipped_count }} skipped</small></article>
     </section>
 
     <section class="workspace-grid">
@@ -71,7 +70,7 @@
       </section>
 
       <aside class="panel document-panel">
-        <div class="section-title"><div><p class="eyebrow">KNOWLEDGE BASE</p><h2>Documents</h2></div><a href="/api/document/" class="text-link">View all →</a></div>
+        <div class="section-title"><div><p class="eyebrow">KNOWLEDGE BASE</p><h2>Documents</h2></div><a href="/documents/" class="text-link">View all →</a></div>
         <div class="doc-stats">
           {% for item in file_types %}
           <div><span>{{ item.file_type|upper }}</span><strong>{{ item.count }}</strong></div>
@@ -93,16 +92,38 @@
     <section class="panel charts-panel">
       <div class="section-title">
         <div><p class="eyebrow">BENCHMARK INSIGHTS</p><h2>Pipeline comparison</h2></div>
-        {% if latest_run %}<span class="run-label">Latest run · {{ latest_run.created_at|date:"M j, Y H:i" }} UTC</span>{% else %}<span class="run-label">No saved benchmark runs</span>{% endif %}
+        {% if latest_run %}<span id="benchmark-run-label" class="run-label">Latest run · {{ latest_run.created_at|date:"M j, Y H:i" }} UTC</span>{% else %}<span id="benchmark-run-label" class="run-label">No saved benchmark runs</span>{% endif %}
       </div>
       <div class="chart-grid">
         <article class="chart-card"><h3>Prompt tokens</h3><div id="prompt-chart" class="bar-chart"></div></article>
         <article class="chart-card"><h3>Total tokens</h3><div id="total-chart" class="bar-chart"></div></article>
         <article class="chart-card"><h3>Prompt reduction</h3><div id="reduction-chart" class="bar-chart"></div></article>
         <article class="chart-card"><h3>End-to-end latency</h3><div id="latency-chart" class="bar-chart"></div></article>
-        <article class="chart-card"><h3>Answer quality</h3><div id="quality-chart" class="bar-chart"></div><p class="chart-note">Scores appear after manual evaluation in Django Admin.</p></article>
+        <article class="chart-card"><h3>Automated answer quality</h3><div id="quality-chart" class="bar-chart"></div></article>
       </div>
+      <p id="benchmark-refresh-status" class="chart-note" role="status" aria-live="polite"></p>
       {{ chart_data|json_script:"benchmark-data" }}
+    </section>
+
+    <section class="panel answer-quality-panel">
+      <div class="section-title">
+        <div><p class="eyebrow">LLM-AS-A-JUDGE</p><h2>Answer quality</h2></div>
+        <span id="quality-evaluated-count" class="run-label">0 evaluated</span>
+      </div>
+      <p id="quality-empty-message" class="empty-note">Check answer quality manually from Django admin</p>
+      <div id="quality-summary" hidden>
+        <div class="quality-score-grid">
+          <div><span>Metric</span><strong>Normal RAG</strong><strong>Token-Diet</strong></div>
+          <div data-criterion="correctness"><span>Correctness</span><strong></strong><strong></strong></div>
+          <div data-criterion="relevance"><span>Relevance</span><strong></strong><strong></strong></div>
+          <div data-criterion="completeness"><span>Completeness</span><strong></strong><strong></strong></div>
+          <div data-criterion="faithfulness"><span>Faithfulness</span><strong></strong><strong></strong></div>
+          <div data-criterion="overall"><span>Overall score</span><strong></strong><strong></strong></div>
+        </div>
+        <p id="quality-evaluation-counts" class="chart-note"></p>
+        <p class="chart-note">Judge scores are estimates, not proof of answer quality. Manual reviews remain available in Django Admin.</p>
+      </div>
+      {{ evaluation_summary|json_script:"evaluation-summary" }}
     </section>
 
     <section class="panel history-panel">

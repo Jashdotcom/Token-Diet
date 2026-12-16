@@ -1,0 +1,61 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documents | Token-Diet</title>
+  <link rel="stylesheet" href="{% static 'dashboard/style.css' %}">
+  <script defer src="{% static 'dashboard/documents.js' %}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Token<span>-Diet</span></a>
+    <nav aria-label="Primary navigation">
+      <a href="/">Overview</a>
+      <a class="active" href="/documents/">Documents</a>
+    </nav>
+    <span class="system-state"><i></i> RAG workspace</span>
+  </header>
+
+  <main class="page documents-page">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">KNOWLEDGE BASE</p>
+        <h1>Documents</h1>
+        <p class="lede">Upload PDF, DOCX, or TXT files to process and index them for retrieval.</p>
+      </div>
+      <a class="button secondary" href="/">Back to overview</a>
+    </section>
+
+    <section class="panel">
+      <div class="section-title">
+        <div><p class="eyebrow">ADD TO YOUR KNOWLEDGE BASE</p><h2>Upload a document</h2></div>
+      </div>
+      <form id="document-upload-form" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label for="document-file">Document file</label>
+        <input id="document-file" name="file" type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+        <div class="form-controls">
+          <p class="upload-hint">Supported formats: PDF, DOCX, TXT</p>
+          <button id="upload-document" class="button primary" type="submit">Upload document <span aria-hidden="true">→</span></button>
+        </div>
+        <p id="document-status" class="status-message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="panel document-table-panel">
+      <div class="section-title">
+        <div><p class="eyebrow">INDEX STATUS</p><h2>All documents</h2></div>
+        <button id="refresh-documents" class="button secondary" type="button">Refresh list</button>
+      </div>
+      <div class="document-table-wrap">
+        <table class="document-table">
+          <thead><tr><th>Title</th><th>File type</th><th>Uploaded</th><th>Status</th></tr></thead>
+          <tbody id="document-list"><tr><td colspan="4" class="empty-note">Loading documents…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

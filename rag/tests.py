@@ -201,6 +201,7 @@ class ManualEvaluationFormTests(TestCase):
             "normal_metrics": "{}",
             "diet_metrics": "{}",
             "evaluation_status": "requires_manual_review",
+            "automated_evaluation_status": "not_evaluated",
             "manual_evaluation": evaluation,
         }
 

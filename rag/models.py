@@ -37,6 +37,12 @@ class BenchmarkResult(models.Model):
         max_length=40,
         default="requires_manual_review",
     )
+    automated_evaluation_status = models.CharField(
+        max_length=30,
+        default="not_evaluated",
+    )
+    automated_evaluation = models.JSONField(default=dict, blank=True)
+    evaluation_error = models.TextField(blank=True)
     manual_evaluation = models.JSONField(default=dict, blank=True)
 
     class Meta:
