@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db.models import Count
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework import status, viewsets
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
@@ -37,7 +37,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if getattr(self, "action", None) == "destroy":
-            return [IsAdminUser()]
+            return [IsAuthenticated()]
         return super().get_permissions()
 
     @action(detail=False, methods=["get"], url_path="stats")

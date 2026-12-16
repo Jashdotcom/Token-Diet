@@ -226,8 +226,18 @@
       });
       const payload = await responseJSON(response);
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          throw new Error("Deletion requires a signed-in staff account. Sign in through Django Admin and try again.");
+        const detail = typeof payload.detail === "string" ? payload.detail : "";
+        if (
+          response.status === 401 ||
+          /authentication credentials were not provided/i.test(detail)
+        ) {
+          throw new Error("Sign in using the link in the page header, then try deleting this document again.");
+        }
+        if (response.status === 403 && /csrf/i.test(detail)) {
+          throw new Error("Your security token expired. Refresh the page and try again.");
+        }
+        if (response.status === 403) {
+          throw new Error("Your account is not permitted to delete this document.");
         }
         if (response.status === 404) {
           throw new Error("This document no longer exists. Refresh the list and try again.");

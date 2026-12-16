@@ -1,0 +1,45 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in | Token-Diet</title>
+  <link rel="stylesheet" href="{% static 'dashboard/style.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Token<span>-Diet</span></a>
+    <nav aria-label="Primary navigation">
+      <a href="/">Overview</a>
+      <a href="/documents/">Documents</a>
+    </nav>
+  </header>
+  <main class="page login-page">
+    <section class="panel login-panel">
+      <p class="eyebrow">DASHBOARD ACCOUNT</p>
+      <h1>Sign in</h1>
+      <p class="lede">Sign in with your Token-Diet account to manage documents.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="status-message error" role="alert">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="login-field">
+          <label for="{{ form.username.id_for_label }}">Username</label>
+          {{ form.username }}
+          {{ form.username.errors }}
+        </div>
+        <div class="login-field">
+          <label for="{{ form.password.id_for_label }}">Password</label>
+          {{ form.password }}
+          {{ form.password.errors }}
+        </div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="button primary" type="submit">Sign in</button>
+      </form>
+      <p class="upload-hint"><a href="/">Return to dashboard</a></p>
+    </section>
+  </main>
+</body>
+</html>

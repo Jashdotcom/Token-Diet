@@ -144,6 +144,30 @@ class DocumentDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Upload a document")
         self.assertContains(response, "All documents")
+        self.assertContains(response, 'href="/login/?next=/documents/"')
+
+    def test_dashboard_login_authenticates_non_staff_users(self):
+        user = get_user_model().objects.create_user(
+            username="regular",
+            password="test-password",
+        )
+        self.assertFalse(user.is_staff)
+
+        page = self.client.get("/login/?next=/documents/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'name="csrfmiddlewaretoken"')
+        self.assertContains(page, 'name="username"')
+        response = self.client.post(
+            "/login/",
+            {
+                "username": "regular",
+                "password": "test-password",
+                "next": "/documents/",
+            },
+        )
+
+        self.assertRedirects(response, "/documents/")
+        self.assertTrue(self.client.get("/documents/").wsgi_request.user.is_authenticated)
 
     def test_document_api_lists_stored_status_and_metadata(self):
         document = Document.objects.create(
@@ -193,7 +217,7 @@ class DocumentDashboardTests(TestCase):
         )
         return document
 
-    def test_delete_requires_staff_and_returns_not_found_for_missing_id(self):
+    def test_delete_requires_authentication_and_returns_not_found_for_missing_id(self):
         document = self._save_document_file("Guide", "guide.txt", b"Keep me")
         user_model = get_user_model()
         regular_user = user_model.objects.create_user(
@@ -207,21 +231,41 @@ class DocumentDashboardTests(TestCase):
         )
         self.client.force_authenticate(user=regular_user)
         self.assertEqual(
-            self.client.delete(f"/api/document/{document.pk}/").status_code,
-            403,
-        )
-        staff_user = user_model.objects.create_user(
-            username="staff",
-            password="test-password",
-            is_staff=True,
-        )
-        self.client.force_authenticate(user=staff_user)
-        self.assertEqual(
             self.client.delete("/api/document/999999/").status_code,
             404,
         )
         self.assertTrue(Document.objects.filter(pk=document.pk).exists())
         self.assertTrue(document.file.storage.exists(document.file.name))
+
+    def test_authenticated_non_staff_user_can_delete_only_the_selected_document(self):
+        target = self._save_document_file("Target", "target.txt", b"Delete me")
+        unrelated = self._save_document_file("Unrelated", "unrelated.txt", b"Keep me")
+        target_chunk = Chunk.objects.create(
+            document=target,
+            content="Target chunk",
+            chunk_index=0,
+        )
+        unrelated_chunk = Chunk.objects.create(
+            document=unrelated,
+            content="Unrelated chunk",
+            chunk_index=0,
+        )
+        user = get_user_model().objects.create_user(
+            username="regular",
+            password="test-password",
+        )
+        self.assertFalse(user.is_staff)
+        self.client.force_authenticate(user=user)
+
+        response = self.client.delete(f"/api/document/{target.pk}/")
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Document.objects.filter(pk=target.pk).exists())
+        self.assertFalse(Chunk.objects.filter(pk=target_chunk.pk).exists())
+        self.assertFalse(target.file.storage.exists(target.file.name))
+        self.assertTrue(Document.objects.filter(pk=unrelated.pk).exists())
+        self.assertTrue(Chunk.objects.filter(pk=unrelated_chunk.pk).exists())
+        self.assertTrue(unrelated.file.storage.exists(unrelated.file.name))
 
     def test_staff_deletion_removes_target_file_and_chunks_but_preserves_history(self):
         target = self._save_document_file("Target", "target.txt", b"Delete me")
@@ -297,15 +341,26 @@ class DocumentDashboardTests(TestCase):
         with storage.open(document.file.name, "rb") as restored:
             self.assertEqual(restored.read(), b"Preserve me")
 
-    def test_session_authenticated_staff_delete_requires_csrf(self):
+    def test_session_authenticated_user_delete_requires_csrf(self):
         document = self._save_document_file("Guide", "guide.txt", b"CSRF protected")
-        staff_user = get_user_model().objects.create_user(
-            username="staff",
+        user = get_user_model().objects.create_user(
+            username="regular",
             password="test-password",
-            is_staff=True,
         )
+        self.assertFalse(user.is_staff)
         csrf_client = APIClient(enforce_csrf_checks=True)
-        self.assertTrue(csrf_client.login(username="staff", password="test-password"))
+        csrf_client.get("/login/")
+        login_token = csrf_client.cookies["csrftoken"].value
+        login_response = csrf_client.post(
+            "/login/",
+            {
+                "username": "regular",
+                "password": "test-password",
+            },
+            HTTP_X_CSRFTOKEN=login_token,
+        )
+        self.assertEqual(login_response.status_code, 302)
+        self.assertEqual(login_response["Location"], "/")
 
         response = csrf_client.delete(f"/api/document/{document.pk}/")
         self.assertEqual(response.status_code, 403)
