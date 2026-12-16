@@ -23,6 +23,62 @@ def _mapping(value):
     return value if isinstance(value, dict) else {}
 
 
+def benchmark_runs():
+    return list(
+        BenchmarkRun.objects.annotate(result_count=Count("results"))
+        .prefetch_related("results")
+        .order_by("-created_at", "-pk")
+    )
+
+
+def _result_count(run):
+    count = getattr(run, "result_count", None)
+    return count if count is not None else run.results.count()
+
+
+def benchmark_run_status(run):
+    summary = _mapping(run.summary)
+    expected_count = summary.get("question_count")
+    result_count = _result_count(run)
+    if (
+        not isinstance(expected_count, int)
+        or isinstance(expected_count, bool)
+        or expected_count < 1
+        or result_count != expected_count
+    ):
+        return "incomplete"
+
+    terminal_statuses = {"answered", "empty_context", "error", "failed"}
+    return (
+        "completed"
+        if all(
+            result.normal_status in terminal_statuses
+            and result.diet_status in terminal_statuses
+            for result in run.results.all()
+        )
+        else "incomplete"
+    )
+
+
+def benchmark_run_options(runs):
+    return [
+        {
+            "id": run.pk,
+            "created_at": run.created_at,
+            "status": benchmark_run_status(run),
+            "result_count": _result_count(run),
+        }
+        for run in runs
+    ]
+
+
+def latest_completed_benchmark_run(runs):
+    return next(
+        (run for run in runs if benchmark_run_status(run) == "completed"),
+        None,
+    )
+
+
 def _complete_evaluation(evaluation):
     criteria = ("correctness", "relevance", "completeness", "faithfulness")
     for pipeline in ("normal", "token_diet"):
@@ -129,7 +185,8 @@ def automated_quality_summary(run):
 
 @ensure_csrf_cookie
 def dashboard_home(request):
-    latest_run = BenchmarkRun.objects.first()
+    runs = benchmark_runs()
+    latest_run = latest_completed_benchmark_run(runs)
     summary = latest_run.summary if latest_run else {}
     documents = Document.objects.annotate(
         chunk_count=Count("chunks"),
@@ -144,6 +201,8 @@ def dashboard_home(request):
         "file_types": Document.objects.values("file_type").annotate(count=Count("id")).order_by("file_type"),
         "recent_documents": documents[:6],
         "latest_run": latest_run,
+        "benchmark_runs": benchmark_run_options(runs),
+        "benchmark_run_count": len(runs),
         "summary": summary,
         "chart_data": benchmark_chart_data(latest_run),
         "evaluation_summary": automated_quality_summary(latest_run),

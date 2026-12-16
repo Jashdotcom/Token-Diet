@@ -28,6 +28,13 @@
       <a class="button secondary" href="/">Back to overview</a>
     </section>
 
+    <section class="metric-grid document-stats-grid" aria-label="Document statistics">
+      <article class="metric-card"><span class="metric-label">Documents</span><strong id="document-count">0</strong><small>In the knowledge base</small></article>
+      <article class="metric-card"><span class="metric-label">Indexed chunks</span><strong id="chunk-count">0</strong><small>Available for retrieval</small></article>
+      <article class="metric-card"><span class="metric-label">Processed</span><strong id="processed-count">0</strong><small>Ready for retrieval</small></article>
+      <article class="metric-card"><span class="metric-label">Processing / failed</span><strong><span id="processing-count">0</span> / <span id="failed-count">0</span></strong><small><span id="uploaded-count">0</span> awaiting processing</small></article>
+    </section>
+
     <section class="panel">
       <div class="section-title">
         <div><p class="eyebrow">ADD TO YOUR KNOWLEDGE BASE</p><h2>Upload a document</h2></div>
@@ -51,11 +58,23 @@
       </div>
       <div class="document-table-wrap">
         <table class="document-table">
-          <thead><tr><th>Title</th><th>File type</th><th>Uploaded</th><th>Status</th></tr></thead>
-          <tbody id="document-list"><tr><td colspan="4" class="empty-note">Loading documents…</td></tr></tbody>
+          <thead><tr><th>Title</th><th>File type</th><th>Uploaded</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="document-list"><tr><td colspan="5" class="empty-note">Loading documents…</td></tr></tbody>
         </table>
       </div>
     </section>
   </main>
+
+  <dialog id="delete-confirmation" class="delete-dialog" aria-labelledby="delete-dialog-title">
+    <div class="delete-dialog-content">
+      <h2 id="delete-dialog-title">Delete document?</h2>
+      <p>Are you sure you want to delete this document? This action will also delete its associated chunks and cannot be undone.</p>
+      <p class="upload-hint">Deletion is restricted to staff accounts. <a href="/admin/login/">Sign in</a> if you have staff access.</p>
+      <div class="delete-dialog-actions">
+        <button id="cancel-delete" class="button secondary" type="button">Cancel</button>
+        <button id="confirm-delete" class="button danger" type="button">Confirm Delete</button>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

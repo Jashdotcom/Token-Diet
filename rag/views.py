@@ -1,13 +1,21 @@
 import logging
 
-from django.db.models import Q
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dashboard.views import automated_quality_summary, benchmark_chart_data
+from dashboard.views import (
+    automated_quality_summary,
+    benchmark_chart_data,
+    benchmark_run_options,
+    benchmark_run_status,
+    benchmark_runs,
+    latest_completed_benchmark_run,
+)
 from rag.models import BenchmarkResult, BenchmarkRun, QueryHistory
 from rag.normal_rag import normal_rag
 from rag.pipeline import answer_query
@@ -120,13 +128,54 @@ class BenchmarkResultView(APIView):
 
 class LatestBenchmarkView(APIView):
     def get(self, request):
-        run = BenchmarkRun.objects.first()
+        runs = benchmark_runs()
+        run = latest_completed_benchmark_run(runs)
         return Response({
-            "run": {
-                "id": run.pk,
-                "created_at": run.created_at.isoformat(),
-                "summary": run.summary,
-            } if run else None,
+            "run": _serialize_benchmark_run(run) if run else None,
+            "charts": benchmark_chart_data(run),
+            "evaluation_summary": automated_quality_summary(run),
+            "runs": benchmark_run_options(runs),
+            "latest_completed_run_id": run.pk if run else None,
+        })
+
+
+def _serialize_benchmark_run(run):
+    return {
+        "id": run.pk,
+        "created_at": run.created_at.isoformat(),
+        "status": benchmark_run_status(run),
+        "result_count": run.result_count,
+        "summary": run.summary if isinstance(run.summary, dict) else {},
+    }
+
+
+class BenchmarkRunsView(APIView):
+    def get(self, request):
+        runs = benchmark_runs()
+        latest_run = latest_completed_benchmark_run(runs)
+        return Response({
+            "runs": benchmark_run_options(runs),
+            "latest_completed_run_id": latest_run.pk if latest_run else None,
+        })
+
+
+class BenchmarkRunInsightsView(APIView):
+    def get(self, request, run_id):
+        run = get_object_or_404(
+            BenchmarkRun.objects.annotate(result_count=Count("results"))
+            .prefetch_related("results"),
+            pk=run_id,
+        )
+        if benchmark_run_status(run) != "completed":
+            return Response(
+                {
+                    "error": "This benchmark run is incomplete and cannot be charted.",
+                    "run": _serialize_benchmark_run(run),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response({
+            "run": _serialize_benchmark_run(run),
             "charts": benchmark_chart_data(run),
             "evaluation_summary": automated_quality_summary(run),
         })

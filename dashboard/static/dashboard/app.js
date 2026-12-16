@@ -278,46 +278,185 @@
     document.getElementById("quality-evaluation-counts").textContent = counts.join(" · ");
   }
 
-  const data = chartData();
-  renderBenchmarkData(data);
+  renderBenchmarkData(chartData());
   const initialEvaluationSummary = document.getElementById("evaluation-summary");
-  renderQualitySummary(initialEvaluationSummary
-    ? JSON.parse(initialEvaluationSummary.textContent || "{}")
-    : {});
+  try {
+    renderQualitySummary(initialEvaluationSummary
+      ? JSON.parse(initialEvaluationSummary.textContent || "{}")
+      : {});
+  } catch (error) {
+    console.error("Could not read the initial benchmark evaluation data.", error);
+  }
 
-  async function refreshBenchmarkData() {
-    const status = document.getElementById("benchmark-refresh-status");
+  const benchmarkLoading = document.getElementById("benchmark-loading");
+  const benchmarkEmpty = document.getElementById("benchmark-empty");
+  const benchmarkError = document.getElementById("benchmark-error");
+  const benchmarkErrorMessage = document.getElementById("benchmark-error-message");
+  const benchmarkSelector = document.getElementById("benchmark-run-selector");
+  const benchmarkRunLabel = document.getElementById("benchmark-run-label");
+
+  async function fetchBenchmarkJSON(url) {
+    let response;
     try {
-      const response = await fetch("/api/benchmarks/latest/", {
+      response = await fetch(url, {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
       });
-      if (!response.ok) throw new Error("Unable to refresh benchmark results.");
-      const payload = await response.json();
-      renderBenchmarkData(payload.charts || []);
-      renderQualitySummary(payload.evaluation_summary || {});
-      const label = document.getElementById("benchmark-run-label");
-      label.textContent = payload.run
-        ? `Latest run · ${new Date(payload.run.created_at).toLocaleString()}`
-        : "No saved benchmark runs";
-      const summary = payload.run ? payload.run.summary || {} : {};
-      const formatMetric = (value, digits, suffix) =>
-        Number.isFinite(value) ? `${value.toFixed(digits)}${suffix}` : "N/A";
-      document.getElementById("average-prompt-reduction").textContent =
-        formatMetric(summary.average_prompt_token_reduction_percentage, 1, "%");
-      document.getElementById("aggregate-total-reduction").textContent =
-        formatMetric(summary.aggregate_total_token_reduction_percentage, 1, "%");
-      document.getElementById("average-normal-latency").textContent =
-        formatMetric(summary.average_normal_latency_seconds, 2, "s");
-      document.getElementById("average-token-diet-latency").textContent =
-        formatMetric(summary.average_token_diet_latency_seconds, 2, "s");
-      status.textContent = "";
     } catch (error) {
-      status.textContent = "Could not refresh benchmark results; showing the last loaded data.";
+      throw new Error("Could not reach the benchmark API. Check that the server is running and retry.");
+    }
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw new Error("The benchmark API returned invalid JSON.");
+    }
+    if (!response.ok) {
+      throw new Error(payload.error || payload.detail || `Benchmark request failed (${response.status}).`);
+    }
+    return payload;
+  }
+
+  function setBenchmarkError(message) {
+    benchmarkLoading.hidden = true;
+    benchmarkEmpty.hidden = true;
+    benchmarkErrorMessage.textContent = message;
+    benchmarkError.hidden = false;
+  }
+
+  function updateSummaryCards(summary) {
+    const formatMetric = (value, digits, suffix) =>
+      Number.isFinite(value) ? `${value.toFixed(digits)}${suffix}` : "N/A";
+    document.getElementById("average-prompt-reduction").textContent =
+      formatMetric(summary.average_prompt_token_reduction_percentage, 1, "%");
+    document.getElementById("aggregate-total-reduction").textContent =
+      formatMetric(summary.aggregate_total_token_reduction_percentage, 1, "%");
+    document.getElementById("average-normal-latency").textContent =
+      formatMetric(summary.average_normal_latency_seconds, 2, "s");
+    document.getElementById("average-token-diet-latency").textContent =
+      formatMetric(summary.average_token_diet_latency_seconds, 2, "s");
+  }
+
+  function renderBenchmarkRun(payload) {
+    if (!payload.run || payload.run.status !== "completed" || !Array.isArray(payload.charts)) {
+      throw new Error("The selected benchmark run is unavailable or incomplete.");
+    }
+    renderBenchmarkData(payload.charts);
+    renderQualitySummary(payload.evaluation_summary || {});
+    benchmarkRunLabel.textContent =
+      `Run #${payload.run.id} · ${new Date(payload.run.created_at).toLocaleString()}`;
+    updateSummaryCards(payload.run.summary || {});
+    benchmarkEmpty.hidden = true;
+    benchmarkError.hidden = true;
+  }
+
+  async function loadBenchmarkRun(runId) {
+    benchmarkLoading.hidden = false;
+    benchmarkLoading.textContent = "Loading benchmark insights…";
+    benchmarkEmpty.hidden = true;
+    benchmarkError.hidden = true;
+    if (benchmarkSelector) benchmarkSelector.disabled = true;
+    try {
+      const payload = await fetchBenchmarkJSON(`/api/benchmarks/${encodeURIComponent(runId)}/`);
+      renderBenchmarkRun(payload);
+    } catch (error) {
+      setBenchmarkError(error.message);
+    } finally {
+      benchmarkLoading.hidden = true;
+      if (benchmarkSelector) benchmarkSelector.disabled = false;
     }
   }
 
-  refreshBenchmarkData();
-  window.setInterval(refreshBenchmarkData, 30000);
+  function renderEmptyState(runs) {
+    const incompleteRuns = runs.filter((run) => run.status !== "completed").length;
+    renderBenchmarkData([]);
+    renderQualitySummary({});
+    updateSummaryCards({});
+    benchmarkRunLabel.textContent = "No completed benchmark runs";
+    benchmarkLoading.hidden = true;
+    benchmarkError.hidden = true;
+    benchmarkEmpty.textContent = incompleteRuns
+      ? "No benchmark results available. Finish the incomplete benchmark run to view insights."
+      : "No benchmark results available. Run a benchmark to view insights.";
+    benchmarkEmpty.hidden = false;
+  }
+
+  function updateRunSelector(runs) {
+    const control = document.getElementById("benchmark-run-control");
+    if (!benchmarkSelector) return "";
+    const selected = benchmarkSelector.value;
+    benchmarkSelector.replaceChildren();
+    const emptyOption = element("option", "", runs.length ? "No completed runs" : "No benchmark runs");
+    emptyOption.value = "";
+    emptyOption.disabled = true;
+    benchmarkSelector.appendChild(emptyOption);
+    runs.forEach((run) => {
+      const option = element(
+        "option",
+        "",
+        `Run #${run.id} · ${new Date(run.created_at).toLocaleString()} · ${run.status} · ${run.result_count} results`
+      );
+      option.value = String(run.id);
+      option.disabled = run.status !== "completed";
+      benchmarkSelector.appendChild(option);
+    });
+    if (control) control.hidden = runs.length < 2;
+    return selected;
+  }
+
+  let latestCompletedRunId = benchmarkSelector
+    ? benchmarkSelector.dataset.latestRunId || ""
+    : "";
+  let refreshInProgress = false;
+
+  async function refreshBenchmarkRuns() {
+    if (refreshInProgress) return;
+    refreshInProgress = true;
+    benchmarkLoading.hidden = false;
+    benchmarkLoading.textContent = "Loading benchmark insights…";
+    benchmarkError.hidden = true;
+    const previousLatest = latestCompletedRunId;
+    const selectedBeforeRefresh = benchmarkSelector ? benchmarkSelector.value : "";
+    try {
+      const payload = await fetchBenchmarkJSON("/api/benchmarks/");
+      if (!Array.isArray(payload.runs)) {
+        throw new Error("The benchmark API returned an invalid run list.");
+      }
+      const latestId = payload.latest_completed_run_id
+        ? String(payload.latest_completed_run_id)
+        : "";
+      const existingSelection = updateRunSelector(payload.runs);
+      const followLatest = !previousLatest || selectedBeforeRefresh === previousLatest;
+      let selectedRunId = followLatest ? latestId : existingSelection;
+      const selectedRun = payload.runs.find((run) => String(run.id) === selectedRunId);
+      if (!selectedRun || selectedRun.status !== "completed") {
+        selectedRunId = latestId;
+      }
+      latestCompletedRunId = latestId;
+      if (benchmarkSelector) {
+        benchmarkSelector.dataset.latestRunId = latestId;
+        benchmarkSelector.value = selectedRunId;
+      }
+      if (selectedRunId) {
+        await loadBenchmarkRun(selectedRunId);
+      } else {
+        renderEmptyState(payload.runs);
+      }
+    } catch (error) {
+      setBenchmarkError(error.message);
+    } finally {
+      benchmarkLoading.hidden = true;
+      refreshInProgress = false;
+    }
+  }
+
+  if (benchmarkSelector) {
+    benchmarkSelector.addEventListener("change", () => {
+      if (benchmarkSelector.value) loadBenchmarkRun(benchmarkSelector.value);
+    });
+  }
+  document.getElementById("benchmark-retry").addEventListener("click", refreshBenchmarkRuns);
+  refreshBenchmarkRuns();
+  window.setInterval(refreshBenchmarkRuns, 30000);
   loadHistory();
 })();

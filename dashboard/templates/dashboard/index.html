@@ -92,8 +92,22 @@
     <section class="panel charts-panel">
       <div class="section-title">
         <div><p class="eyebrow">BENCHMARK INSIGHTS</p><h2>Pipeline comparison</h2></div>
-        {% if latest_run %}<span id="benchmark-run-label" class="run-label">Latest run · {{ latest_run.created_at|date:"M j, Y H:i" }} UTC</span>{% else %}<span id="benchmark-run-label" class="run-label">No saved benchmark runs</span>{% endif %}
+        <div class="benchmark-run-controls">
+          <span id="benchmark-run-label" class="run-label">{% if latest_run %}Latest run · {{ latest_run.created_at|date:"M j, Y H:i" }} UTC{% else %}No completed benchmark runs{% endif %}</span>
+          <label id="benchmark-run-control" for="benchmark-run-selector" {% if benchmark_run_count < 2 %}hidden{% endif %}>
+            <span class="visually-hidden">Select benchmark run</span>
+            <select id="benchmark-run-selector" data-latest-run-id="{% if latest_run %}{{ latest_run.pk }}{% endif %}" {% if not latest_run %}disabled{% endif %}>
+              <option value="" {% if not latest_run %}selected{% endif %}>{% if benchmark_runs %}No completed runs{% else %}No benchmark runs{% endif %}</option>
+              {% for run in benchmark_runs %}
+              <option value="{{ run.id }}" {% if run.id == latest_run.pk %}selected{% endif %} {% if run.status != "completed" %}disabled{% endif %}>Run #{{ run.id }} · {{ run.created_at|date:"M j, Y H:i" }} · {{ run.status|title }} · {{ run.result_count }} results</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
       </div>
+      <p id="benchmark-loading" class="chart-note" role="status" aria-live="polite">Loading benchmark insights…</p>
+      <p id="benchmark-empty" class="empty-note" hidden>No benchmark results available. Run a benchmark to view insights.</p>
+      <p id="benchmark-error" class="status-message error" role="alert" hidden><span id="benchmark-error-message"></span> <button id="benchmark-retry" class="text-button" type="button">Retry</button></p>
       <div class="chart-grid">
         <article class="chart-card"><h3>Prompt tokens</h3><div id="prompt-chart" class="bar-chart"></div></article>
         <article class="chart-card"><h3>Total tokens</h3><div id="total-chart" class="bar-chart"></div></article>
@@ -101,7 +115,6 @@
         <article class="chart-card"><h3>End-to-end latency</h3><div id="latency-chart" class="bar-chart"></div></article>
         <article class="chart-card"><h3>Automated answer quality</h3><div id="quality-chart" class="bar-chart"></div></article>
       </div>
-      <p id="benchmark-refresh-status" class="chart-note" role="status" aria-live="polite"></p>
       {{ chart_data|json_script:"benchmark-data" }}
     </section>
 

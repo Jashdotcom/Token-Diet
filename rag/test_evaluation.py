@@ -322,11 +322,13 @@ class BenchmarkStorageTests(TestCase):
 
 class LatestBenchmarkDashboardTests(TestCase):
     def test_latest_endpoint_uses_stored_tokens_and_end_to_end_latency(self):
-        run = BenchmarkRun.objects.create()
+        run = BenchmarkRun.objects.create(summary={"question_count": 1})
         BenchmarkResult.objects.create(
             run=run,
             question_id="rag-001",
             question="Question",
+            normal_status="answered",
+            diet_status="answered",
             normal_metrics={
                 "token_usage": {"prompt_tokens": 100, "total_tokens": 150},
                 "total_response_seconds": 1.25,
@@ -353,8 +355,67 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertIsNone(row["normal_quality"])
         self.assertEqual(response.data["evaluation_summary"]["evaluated_count"], 0)
 
+    def test_chart_api_preserves_zero_values_and_nulls_missing_metrics(self):
+        run = BenchmarkRun.objects.create(summary={"question_count": 1})
+        BenchmarkResult.objects.create(
+            run=run,
+            question_id="rag-zero",
+            question="Question with missing metrics",
+            normal_status="answered",
+            diet_status="answered",
+            normal_metrics={
+                "token_usage": {"prompt_tokens": 0, "total_tokens": None},
+                "total_response_seconds": 0,
+            },
+            diet_metrics={
+                "token_usage": {"prompt_tokens": "unknown"},
+                "total_response_seconds": None,
+            },
+        )
+
+        response = self.client.get("/api/benchmarks/latest/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["charts"], [{
+            "question_id": "rag-zero",
+            "normal_prompt": 0,
+            "diet_prompt": None,
+            "normal_total": None,
+            "diet_total": None,
+            "normal_latency": 0,
+            "diet_latency": None,
+            "normal_quality": None,
+            "diet_quality": None,
+        }])
+
+    def test_historical_completed_runs_return_their_own_chart_data(self):
+        run_ids = []
+        for question_id, prompt_tokens in (("older", 40), ("newer", 80)):
+            run = BenchmarkRun.objects.create(summary={"question_count": 1})
+            run_ids.append(run.pk)
+            BenchmarkResult.objects.create(
+                run=run,
+                question_id=question_id,
+                question=question_id,
+                normal_status="answered",
+                diet_status="answered",
+                normal_metrics={"token_usage": {"prompt_tokens": prompt_tokens}},
+                diet_metrics={"token_usage": {"prompt_tokens": prompt_tokens // 2}},
+            )
+
+        for run_id, expected_question_id, expected_prompt in (
+            (run_ids[0], "older", 40),
+            (run_ids[1], "newer", 80),
+        ):
+            with self.subTest(run_id=run_id):
+                response = self.client.get(f"/api/benchmarks/{run_id}/")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["run"]["id"], run_id)
+                self.assertEqual(response.data["charts"][0]["question_id"], expected_question_id)
+                self.assertEqual(response.data["charts"][0]["normal_prompt"], expected_prompt)
+
     def test_dashboard_only_displays_completed_automated_evaluations(self):
-        run = BenchmarkRun.objects.create()
+        run = BenchmarkRun.objects.create(summary={"question_count": 3})
         successful_scores = {
             "correctness": 4,
             "relevance": 5,
@@ -380,6 +441,8 @@ class LatestBenchmarkDashboardTests(TestCase):
             run=run,
             question_id="rag-001",
             question="Question",
+            normal_status="answered",
+            diet_status="answered",
             automated_evaluation_status="evaluated",
             automated_evaluation={
                 "normal": successful_scores,
@@ -390,6 +453,8 @@ class LatestBenchmarkDashboardTests(TestCase):
             run=run,
             question_id="rag-002",
             question="Failed",
+            normal_status="answered",
+            diet_status="answered",
             automated_evaluation_status="failed",
             evaluation_error="Provider unavailable",
         )
@@ -397,6 +462,8 @@ class LatestBenchmarkDashboardTests(TestCase):
             run=run,
             question_id="rag-003",
             question="Skipped",
+            normal_status="answered",
+            diet_status="answered",
             automated_evaluation_status="skipped",
         )
         response = self.client.get("/")
@@ -408,6 +475,47 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertEqual(summary["metrics"]["correctness"]["normal"], 4)
         self.assertEqual(summary["normal_overall"], 4)
         self.assertEqual(summary["token_diet_overall"], 4.5)
+
+    def test_latest_completed_run_wins_over_newer_incomplete_run(self):
+        complete_run = BenchmarkRun.objects.create(summary={"question_count": 1})
+        BenchmarkResult.objects.create(
+            run=complete_run,
+            question_id="rag-complete",
+            question="Completed question",
+            normal_status="answered",
+            diet_status="answered",
+            normal_metrics={"token_usage": {"prompt_tokens": 10, "total_tokens": 15}},
+            diet_metrics={"token_usage": {"prompt_tokens": 5, "total_tokens": 8}},
+        )
+        incomplete_run = BenchmarkRun.objects.create()
+
+        list_response = self.client.get("/api/benchmarks/")
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual(
+            list_response.data["latest_completed_run_id"],
+            complete_run.pk,
+        )
+        self.assertEqual(
+            [run["status"] for run in list_response.data["runs"]],
+            ["incomplete", "completed"],
+        )
+        latest_response = self.client.get("/api/benchmarks/latest/")
+        self.assertEqual(latest_response.data["run"]["id"], complete_run.pk)
+        incomplete_response = self.client.get(
+            f"/api/benchmarks/{incomplete_run.pk}/"
+        )
+        self.assertEqual(incomplete_response.status_code, 409)
+        self.assertIn("incomplete", incomplete_response.data["error"])
+
+    def test_latest_endpoint_and_dashboard_have_empty_state_without_runs(self):
+        latest_response = self.client.get("/api/benchmarks/latest/")
+        self.assertEqual(latest_response.data["run"], None)
+        self.assertEqual(latest_response.data["charts"], [])
+        self.assertEqual(latest_response.data["runs"], [])
+        self.assertContains(
+            self.client.get("/"),
+            "No benchmark results available. Run a benchmark to view insights.",
+        )
 
     def test_dashboard_has_exact_empty_state_and_keeps_admin_accessible(self):
         response = self.client.get("/")
