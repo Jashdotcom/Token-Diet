@@ -68,9 +68,23 @@ textarea::placeholder, input::placeholder { color: #9aa5a5; }
 .answer-text { white-space: pre-wrap; font-size: 13px; color: #314143; }
 .metric-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .metric-pill { background: #f1f6f5; border-radius: 5px; padding: 4px 7px; color: #48605c; font-size: 10px; }
-.result-card details { border-top: 1px solid var(--line); padding: 8px 0; font-size: 11px; }
+.result-card details.context-details { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; }
 .result-card summary { cursor: pointer; font-weight: 650; }
-.chunk { border-left: 2px solid #bbdcd2; margin: 9px 0; padding: 3px 8px; color: #556466; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 130px; overflow: auto; }
+.context-summary-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px; color: #1e293b; }
+.context-summary-count { color: #64748b; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.context-summary-preview { display: block; max-width: 100%; margin-top: 4px; overflow: hidden; color: #475569; font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.chunk-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 9px; }
+.chunk-tab { border: 1px solid #dbe3eb; border-radius: 6px; padding: 5px 9px; background: #f8fafc; color: #475569; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.chunk-tab[aria-pressed="true"] { border-color: #9dc9bc; background: #e8f5f1; color: #116653; }
+.chunk-tab:focus-visible { outline: 2px solid #5377c7; outline-offset: 2px; }
+.chunk-panel { max-height: 360px; overflow-x: hidden; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 14px 16px; }
+.chunk-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin-bottom: 10px; }
+.chunk-index, .chunk-count, .chunk-comparison { border-radius: 20px; padding: 3px 8px; font-size: 11px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.chunk-index { background: #e2e8f0; color: #334155; font-weight: 700; }
+.chunk-source { max-width: 100%; overflow-wrap: anywhere; border-radius: 20px; padding: 3px 8px; background: #fff; color: #475569; font-size: 11px; line-height: 1.4; }
+.chunk-count { background: #fff; color: #475569; }
+.chunk-comparison { background: #e8f5f1; color: #116653; }
+.chunk { margin: 0; color: #1e293b; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .document-panel { min-width: 0; }
 .text-link { font-size: 11px; font-weight: 650; color: var(--green); white-space: nowrap; }
 .doc-stats { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -166,6 +180,7 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 10px
   .mode-control { flex: 1; min-width: 112px; }
   .form-controls .button { width: 100%; }
   .result-grid { grid-template-columns: 1fr; }
+  .chunk-panel { padding: 13px 14px; }
   .document-table th, .document-table td { padding: 9px 6px; font-size: 10px; }
   .benchmark-kpi-grid { gap: 8px; }
   .benchmark-kpi { min-height: 130px; padding: 12px; }

@@ -19,6 +19,7 @@ def chunk_details(results):
         chunk = result["chunk"]
         details.append({
             "content": chunk_text(result),
+            "chunk_id": getattr(chunk, "id", None),
             "document": getattr(getattr(chunk, "document", None), "title", None),
             "chunk_index": getattr(chunk, "chunk_index", None),
             "similarity": result.get("similarity"),

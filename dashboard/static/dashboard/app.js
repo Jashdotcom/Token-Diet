@@ -8,6 +8,13 @@
   const historyList = document.getElementById("history-list");
   const historySearch = document.getElementById("history-search");
 
+  function setTextContent(target, text) {
+    const node = typeof target === "string"
+      ? document.getElementById(target)
+      : target;
+    if (node) node.textContent = text;
+  }
+
   function csrfToken() {
     const cookie = document.cookie.split("; ").find((item) => item.startsWith("csrftoken="));
     return cookie ? decodeURIComponent(cookie.split("=")[1]) : "";
@@ -16,7 +23,7 @@
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (text !== undefined) setTextContent(node, text);
     return node;
   }
 
@@ -26,11 +33,131 @@
     pills.appendChild(element("span", "metric-pill", `${label}: ${shown}${suffix || ""}`));
   }
 
-  function renderChunks(details, title) {
-    const section = element("details");
-    const count = Array.isArray(details) ? details.length : 0;
-    section.appendChild(element("summary", "", `${title} (${count})`));
-    (details || []).forEach((item) => section.appendChild(element("div", "chunk", item.content || "")));
+  function chunkTokenCount(content) {
+    const trimmed = content.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+  }
+
+  function chunkIdentity(item) {
+    if (item.chunk_id !== null && item.chunk_id !== undefined) {
+      return `id:${item.chunk_id}`;
+    }
+    return `index:${item.document || ""}:${item.chunk_index}`;
+  }
+
+  function renderChunks(details, title, comparisonDetails, isRetrieved) {
+    const items = Array.isArray(details) ? details : [];
+    const comparisonItems = Array.isArray(comparisonDetails) ? comparisonDetails : [];
+    const comparisonByIdentity = new Map(
+      comparisonItems.map((item) => [chunkIdentity(item), item])
+    );
+    const section = element("details", "context-details");
+    const summary = element("summary");
+    const summaryHeading = element("span", "context-summary-heading");
+    const totalTokens = items.reduce(
+      (total, item) => total + chunkTokenCount(String(item.content || "")),
+      0
+    );
+    summaryHeading.appendChild(element("span", "", title));
+    summaryHeading.appendChild(
+      element("span", "context-summary-count", `${items.length} chunks · ${totalTokens} tokens`)
+    );
+    summary.appendChild(summaryHeading);
+
+    const previewText = items.length
+      ? String(items[0].content || "").replace(/\s+/g, " ").trim()
+      : "No chunks returned.";
+    const preview = element(
+      "span",
+      "context-summary-preview",
+      previewText.length > 120 ? `${previewText.slice(0, 120)}…` : previewText
+    );
+    if (items.length) preview.title = String(items[0].content || "");
+    summary.appendChild(preview);
+    section.appendChild(summary);
+
+    const tabs = element("div", "chunk-tabs");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", `${title} chunks`);
+    const chunkPanel = element("div", "chunk-panel");
+    section.appendChild(tabs);
+    section.appendChild(chunkPanel);
+
+    function selectChunk(selectedIndex, buttons) {
+      buttons.forEach((button, index) => {
+        button.setAttribute("aria-pressed", index === selectedIndex ? "true" : "false");
+      });
+
+      const item = items[selectedIndex];
+      const content = String(item.content || "");
+      const retrievalRank = selectedIndex + 1;
+      const sourceChunkIndex = Number.isInteger(item.chunk_index)
+        ? `Chunk #${item.chunk_index + 1}`
+        : "Source chunk position unavailable";
+      const header = element("div", "chunk-header");
+      header.appendChild(element("span", "chunk-index", `Result #${retrievalRank}`));
+      header.appendChild(
+        element(
+          "span",
+          "chunk-source",
+          `${item.document || "Unknown document"} · ${sourceChunkIndex}`
+        )
+      );
+      header.appendChild(
+        element(
+          "span",
+          "chunk-count",
+          `${chunkTokenCount(content)} tokens · ${Array.from(content).length} chars`
+        )
+      );
+
+      const counterpart = comparisonByIdentity.get(chunkIdentity(item));
+      const retrievedItem = isRetrieved ? item : counterpart;
+      const compressedItem = isRetrieved ? counterpart : item;
+      if (retrievedItem) {
+        const retrievedTokens = chunkTokenCount(String(retrievedItem.content || ""));
+        const compressedTokens = compressedItem
+          ? chunkTokenCount(String(compressedItem.content || ""))
+          : 0;
+        const reduction = retrievedTokens
+          ? Math.round((retrievedTokens - compressedTokens) / retrievedTokens * 100)
+          : 0;
+        const comparison = compressedItem
+          ? `${retrievedTokens} → ${compressedTokens} tokens · ${reduction}% reduction`
+          : `${retrievedTokens} → 0 tokens · 100% reduction (removed)`;
+        header.appendChild(element("span", "chunk-comparison", comparison));
+      }
+
+      chunkPanel.replaceChildren(
+        header,
+        element("div", "chunk", content)
+      );
+    }
+
+    const buttons = items.map((item, index) => {
+      const retrievalRank = index + 1;
+      const sourceChunkIndex = Number.isInteger(item.chunk_index)
+        ? `Chunk #${item.chunk_index + 1}`
+        : "source chunk position unavailable";
+      const sourceDocument = item.document || "Unknown document";
+      const button = element("button", "chunk-tab", `Chunk ${retrievalRank}`);
+      button.type = "button";
+      button.title = `${sourceDocument} · ${sourceChunkIndex}`;
+      button.setAttribute(
+        "aria-label",
+        `Result #${retrievalRank}: ${sourceDocument}, ${sourceChunkIndex}`
+      );
+      button.setAttribute("aria-pressed", index === 0 ? "true" : "false");
+      button.addEventListener("click", () => selectChunk(index, buttons));
+      tabs.appendChild(button);
+      return button;
+    });
+
+    if (items.length) {
+      selectChunk(0, buttons);
+    } else {
+      chunkPanel.appendChild(element("p", "empty-note", "No chunks available."));
+    }
     return section;
   }
 
@@ -64,11 +191,17 @@
     if (!metrics.manual_quality_score) addMetric(pills, "Quality", "N/A (manual review)");
     card.appendChild(pills);
 
+    const retrievedChunks = metrics.retrieved_chunk_details || [];
+    const compressedChunks = metrics.compressed_chunk_details || [];
     if (metrics.retrieved_chunk_details) {
-      card.appendChild(renderChunks(metrics.retrieved_chunk_details, "Retrieved context"));
+      card.appendChild(
+        renderChunks(retrievedChunks, "Retrieved context", compressedChunks, true)
+      );
     }
     if (metrics.compressed_chunk_details) {
-      card.appendChild(renderChunks(metrics.compressed_chunk_details, "Compressed context"));
+      card.appendChild(
+        renderChunks(compressedChunks, "Compressed context", retrievedChunks, false)
+      );
     }
     return card;
   }
@@ -87,9 +220,9 @@
     event.preventDefault();
     if (submitButton.disabled) return;
     submitButton.disabled = true;
-    submitButton.textContent = "Running…";
+    setTextContent(submitButton, "Running…");
     queryStatus.className = "status-message";
-    queryStatus.textContent = "Retrieving context and generating answer…";
+    setTextContent(queryStatus, "Retrieving context and generating answer…");
     resultsContainer.replaceChildren();
     try {
       const response = await fetch("/api/query/", {
@@ -105,15 +238,20 @@
       const payload = await response.json();
       if (!response.ok && !payload.results) throw new Error(payload.error || "The query could not be completed.");
       renderResults(payload, resultsContainer);
-      queryStatus.textContent = response.ok ? "Query saved to history." : "One or more pipelines failed; available results are shown.";
+      setTextContent(
+        queryStatus,
+        response.ok
+          ? "Query saved to history."
+          : "One or more pipelines failed; available results are shown."
+      );
       if (!response.ok) queryStatus.classList.add("error");
       loadHistory();
     } catch (error) {
       queryStatus.className = "status-message error";
-      queryStatus.textContent = error.message || "The request failed.";
+      setTextContent(queryStatus, error.message || "The request failed.");
     } finally {
       submitButton.disabled = false;
-      submitButton.textContent = "Run query →";
+      setTextContent(submitButton, "Run query →");
     }
   });
 
@@ -136,7 +274,10 @@
         button.appendChild(element("span", "history-meta", `${row.mode.replace("_", " ")} · ${new Date(row.created_at).toLocaleString()}`));
         button.addEventListener("click", () => {
           renderResults({ results: row.results }, resultsContainer);
-          queryStatus.textContent = `Opened saved query from ${new Date(row.created_at).toLocaleString()}.`;
+          setTextContent(
+            queryStatus,
+            `Opened saved query from ${new Date(row.created_at).toLocaleString()}.`
+          );
           document.getElementById("query-input").value = row.question;
           window.scrollTo({ top: form.offsetTop - 90, behavior: "smooth" });
         });
@@ -223,8 +364,10 @@
   function renderInsightsSummary(summary) {
     const data = summary && typeof summary === "object" ? summary : {};
     const promptAverage = data.average_prompt_reduction_percentage;
-    document.getElementById("insight-prompt-reduction").textContent =
-      Number.isFinite(promptAverage) ? `${formatNumber(promptAverage, 1)}%` : "N/A";
+    setTextContent(
+      "insight-prompt-reduction",
+      Number.isFinite(promptAverage) ? `${formatNumber(promptAverage, 1)}%` : "N/A"
+    );
 
     const normalPrompt = data.average_normal_prompt_tokens;
     const dietPrompt = data.average_diet_prompt_tokens;
@@ -233,21 +376,29 @@
       const difference = normalPrompt - dietPrompt;
       promptDetail += ` · ${formatTokens(Math.abs(difference))} ${difference < 0 ? "more" : "fewer"}`;
     }
-    document.getElementById("insight-prompt-average").textContent = promptDetail;
+    setTextContent("insight-prompt-average", promptDetail);
 
     const totalSaved = data.total_tokens_saved;
-    document.getElementById("insight-total-tokens-saved").textContent =
-      Number.isFinite(totalSaved) ? `${formatTokens(totalSaved)} tokens` : "N/A";
+    setTextContent(
+      "insight-total-tokens-saved",
+      Number.isFinite(totalSaved) ? `${formatTokens(totalSaved)} tokens` : "N/A"
+    );
     const promptSaved = data.prompt_tokens_saved;
-    document.getElementById("insight-prompt-tokens-saved").textContent =
-      `Prompt tokens saved: ${Number.isFinite(promptSaved) ? formatTokens(promptSaved) : "N/A"}`;
+    setTextContent(
+      "insight-prompt-tokens-saved",
+      `Prompt tokens saved: ${Number.isFinite(promptSaved) ? formatTokens(promptSaved) : "N/A"}`
+    );
 
     const normalLatency = data.average_normal_latency_seconds;
     const dietLatency = data.average_diet_latency_seconds;
-    document.getElementById("insight-latency-normal").textContent =
-      `Normal = ${Number.isFinite(normalLatency) ? formatNumber(normalLatency, 2) : "N/A"} secs`;
-    document.getElementById("insight-latency-diet").textContent =
-      `Diet = ${Number.isFinite(dietLatency) ? formatNumber(dietLatency, 2) : "N/A"} secs`;
+    setTextContent(
+      "insight-latency-normal",
+      `Normal = ${Number.isFinite(normalLatency) ? formatNumber(normalLatency, 2) : "N/A"} secs`
+    );
+    setTextContent(
+      "insight-latency-diet",
+      `Diet = ${Number.isFinite(dietLatency) ? formatNumber(dietLatency, 2) : "N/A"} secs`
+    );
     const latencyChange = data.latency_change_percentage;
     const latencyDescription = !Number.isFinite(latencyChange)
       ? "N/A"
@@ -256,20 +407,24 @@
         : latencyChange < 0
           ? `${formatNumber(Math.abs(latencyChange), 1)}% slower`
           : "No latency change";
-    document.getElementById("insight-latency-change").textContent = latencyDescription;
+    setTextContent("insight-latency-change", latencyDescription);
 
     const caseCount = Number.isInteger(data.case_count) ? data.case_count : 13;
-    document.getElementById("insight-coverage-normal").textContent =
-      `Normal = ${data.normal_completed_cases || 0}/${caseCount}`;
-    document.getElementById("insight-coverage-diet").textContent =
-      `Diet = ${data.diet_completed_cases || 0}/${caseCount}`;
+    setTextContent(
+      "insight-coverage-normal",
+      `Normal = ${data.normal_completed_cases || 0}/${caseCount}`
+    );
+    setTextContent(
+      "insight-coverage-diet",
+      `Diet = ${data.diet_completed_cases || 0}/${caseCount}`
+    );
     const missingCases = Array.isArray(data.cases_with_na) ? data.cases_with_na : [];
     const missingText = missingCases.length
       ? `N/A: ${missingCases.join(", ")}`
       : "All cases complete";
     const missingNode = document.getElementById("insight-na-cases");
-    missingNode.textContent = missingText;
-    missingNode.title = missingText;
+    setTextContent(missingNode, missingText);
+    if (missingNode) missingNode.title = missingText;
   }
 
   function appendMetricPair(cell, item, normalKey, dietKey, unit) {
@@ -428,7 +583,7 @@
   function setBenchmarkError(message) {
     setBenchmarkLoading(false);
     benchmarkEmpty.hidden = true;
-    benchmarkErrorMessage.textContent = message;
+    setTextContent(benchmarkErrorMessage, message);
     benchmarkError.hidden = false;
   }
 
@@ -439,15 +594,17 @@
     renderInsightsSummary(payload.insights || {});
     renderCaseBreakdown(payload.charts, payload.case_questions);
     benchmarkInsightsContent.hidden = false;
-    benchmarkRunLabel.textContent =
-      `Run #${payload.run.id} · ${new Date(payload.run.created_at).toLocaleString()}`;
+    setTextContent(
+      benchmarkRunLabel,
+      `Run #${payload.run.id} · ${new Date(payload.run.created_at).toLocaleString()}`
+    );
     benchmarkEmpty.hidden = true;
     benchmarkError.hidden = true;
   }
 
   async function loadBenchmarkRun(runId) {
     setBenchmarkLoading(true);
-    benchmarkLoading.textContent = "Loading benchmark insights…";
+    setTextContent(benchmarkLoading, "Loading benchmark insights…");
     benchmarkEmpty.hidden = true;
     benchmarkError.hidden = true;
     if (benchmarkSelector) benchmarkSelector.disabled = true;
@@ -467,12 +624,15 @@
     renderInsightsSummary({});
     renderCaseBreakdown([], initialCaseQuestions);
     benchmarkInsightsContent.hidden = true;
-    benchmarkRunLabel.textContent = "No completed benchmark runs";
+    setTextContent(benchmarkRunLabel, "No completed benchmark runs");
     setBenchmarkLoading(false);
     benchmarkError.hidden = true;
-    benchmarkEmpty.textContent = incompleteRuns
-      ? "No benchmark results available. Finish the incomplete benchmark run to view insights."
-      : "No benchmark results available. Run a benchmark to view insights.";
+    setTextContent(
+      benchmarkEmpty,
+      incompleteRuns
+        ? "No benchmark results available. Finish the incomplete benchmark run to view insights."
+        : "No benchmark results available. Run a benchmark to view insights."
+    );
     benchmarkEmpty.hidden = false;
   }
 
@@ -508,7 +668,7 @@
     if (refreshInProgress) return;
     refreshInProgress = true;
     setBenchmarkLoading(true);
-    benchmarkLoading.textContent = "Loading benchmark insights…";
+    setTextContent(benchmarkLoading, "Loading benchmark insights…");
     benchmarkError.hidden = true;
     const previousLatest = latestCompletedRunId;
     const selectedBeforeRefresh = benchmarkSelector ? benchmarkSelector.value : "";

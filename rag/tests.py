@@ -8,7 +8,7 @@ from rag.admin import BenchmarkResultAdminForm
 from rag.benchmark import summarize_results
 from rag.evaluation_dataset import load_evaluation_dataset
 from rag.models import QueryHistory
-from rag.metrics import quality_summary
+from rag.metrics import chunk_details, quality_summary
 from rag.normal_rag import normal_rag
 from rag.pipeline import answer_query
 
@@ -80,6 +80,17 @@ class PipelineTests(SimpleTestCase):
         self.assertEqual(metrics["tokens_saved"], 0)
         self.assertEqual(metrics["compression_seconds"], 0.013)
         self.assertEqual(metrics["token_usage"]["total_tokens"], 23)
+
+    def test_chunk_details_include_stable_chunk_identity(self):
+        chunk = SimpleNamespace(
+            id=42,
+            content="Readable context",
+            document=SimpleNamespace(title="Guide"),
+            chunk_index=3,
+        )
+        details = chunk_details([{"chunk": chunk, "similarity": 0.9}])
+        self.assertEqual(details[0]["chunk_id"], 42)
+        self.assertEqual(details[0]["chunk_index"], 3)
 
     @patch("rag.pipeline.retrieve_chunks", return_value=[])
     def test_empty_token_diet_context_returns_refusal_without_llm_call(self, _retrieve):

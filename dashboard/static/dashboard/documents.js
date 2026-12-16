@@ -8,10 +8,17 @@
   const documentList = document.getElementById("document-list");
   let documents = [];
 
+  function setTextContent(target, text) {
+    const node = typeof target === "string"
+      ? document.getElementById(target)
+      : target;
+    if (node) node.textContent = text;
+  }
+
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (text !== undefined) setTextContent(node, text);
     return node;
   }
 
@@ -31,22 +38,23 @@
   }
 
   function showMessage(message, isError) {
-    statusMessage.className = `status-message${isError ? " error" : ""}`;
-    statusMessage.textContent = message;
+    if (statusMessage) {
+      statusMessage.className = `status-message${isError ? " error" : ""}`;
+    }
+    setTextContent(statusMessage, message);
   }
 
   function renderStats(stats) {
     const counts = stats.statuses || {};
-    document.getElementById("document-count").textContent =
-      Number(stats.document_count) || 0;
-    document.getElementById("chunk-count").textContent =
-      Number(stats.chunk_count) || 0;
-    document.getElementById("processed-count").textContent =
-      Number(counts.processed) || 0;
+    setTextContent("document-count", Number(stats.document_count) || 0);
+    setTextContent("chunk-count", Number(stats.chunk_count) || 0);
+    setTextContent("processed-count", Number(counts.processed) || 0);
     const failedCount = Number(counts.failed) || 0;
-    document.getElementById("failed-count").textContent = failedCount;
-    document.getElementById("failed-subtext").textContent =
-      failedCount > 0 ? "Needs attention" : "Failed to process";
+    setTextContent("failed-count", failedCount);
+    setTextContent(
+      "failed-subtext",
+      failedCount > 0 ? "Needs attention" : "Failed to process"
+    );
   }
 
   function renderDocuments() {
