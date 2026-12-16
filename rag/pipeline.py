@@ -1,3 +1,4 @@
+import logging
 import time
 
 from compressor.pipeline import compress_context_detailed
@@ -7,8 +8,11 @@ from llm.prompt_builder import build_prompt
 from rag.metrics import (
     INSUFFICIENT_CONTEXT_ANSWER,
     chunk_details,
+    chunk_text,
     context_metrics,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def answer_query(
@@ -38,7 +42,33 @@ def answer_query(
         compressed_results,
     )
 
-    if not compressed_results:
+    if retrieved_results and token_metrics["compressed_tokens"] == 0:
+        fallback_result = next(
+            (
+                result
+                for result in retrieved_results
+                if chunk_text(result).strip()
+            ),
+            None,
+        )
+        if fallback_result is not None:
+            logger.warning(
+                "Token-Diet compression returned zero tokens for %d retrieved chunks; "
+                "falling back to the highest-ranked non-empty retrieved chunk.",
+                len(retrieved_results),
+            )
+            compressed_results = [fallback_result]
+            token_metrics, original_context, compressed_context = context_metrics(
+                retrieved_results,
+                compressed_results,
+            )
+        else:
+            logger.warning(
+                "Token-Diet retrieval returned %d chunks, but all contained empty text.",
+                len(retrieved_results),
+            )
+
+    if not compressed_results or token_metrics["compressed_tokens"] == 0:
         elapsed = time.perf_counter() - start_time
         return{
             "answer": INSUFFICIENT_CONTEXT_ANSWER,

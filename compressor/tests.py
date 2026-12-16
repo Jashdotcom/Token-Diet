@@ -80,3 +80,29 @@ class CompressionTimingTests(SimpleTestCase):
         self.assertGreaterEqual(timings["low_relevance_filtering_seconds"], 0)
         self.assertGreaterEqual(timings["redundancy_removal_seconds"], 0)
         self.assertGreaterEqual(timings["compression_seconds"], 0)
+
+    @patch("compressor.pipeline.remove_redundant_chunks", side_effect=lambda rows, **kwargs: rows)
+    @patch(
+        "compressor.pipeline.score_chunks",
+        side_effect=lambda query, rows: [
+            {**rows[0], "relevance_score": -1.2},
+            {**rows[1], "relevance_score": -11.0},
+        ],
+    )
+    def test_keeps_highest_scoring_chunk_when_threshold_drops_everything(
+        self, _score, _remove
+    ):
+        retrieved = [{"chunk": "best match"}, {"chunk": "other match"}]
+        with self.assertLogs("compressor.pipeline", level="WARNING") as logs:
+            compressed, _timings = compress_context_detailed("question", retrieved)
+
+        self.assertEqual(compressed, [{**retrieved[0], "relevance_score": -1.2}])
+        self.assertIn("removed all 2 scored chunks", logs.output[0])
+
+    @patch("compressor.pipeline.score_chunks", side_effect=RuntimeError("model unavailable"))
+    def test_logs_and_propagates_compression_errors(self, _score):
+        with self.assertLogs("compressor.pipeline", level="ERROR") as logs:
+            with self.assertRaisesMessage(RuntimeError, "model unavailable"):
+                compress_context_detailed("question", [{"chunk": "content"}])
+
+        self.assertIn("Context compression failed", logs.output[0])

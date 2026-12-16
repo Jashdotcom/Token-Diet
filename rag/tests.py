@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -101,6 +102,44 @@ class PipelineTests(SimpleTestCase):
         self.assertIn("not contain enough information", result["answer"])
         self.assertIsNone(result["metrics"]["token_usage"])
         generate.assert_not_called()
+
+    def test_empty_or_zero_token_compression_falls_back_to_retrieved_context(self):
+        query = "What is the annual learning allowance?"
+        retrieved = [_chunk("The annual learning allowance is INR 12,000 per year.")]
+        timings = {
+            "relevance_scoring_seconds": 0.18,
+            "low_relevance_filtering_seconds": 0.0,
+            "redundancy_removal_seconds": 0.0,
+            "compression_seconds": 0.18,
+        }
+        compression_outputs = (
+            [],
+            [_chunk(" ")],
+        )
+
+        for invalid_compressed in compression_outputs:
+            with self.subTest(compressed=invalid_compressed):
+                captured_prompts = []
+
+                def generate(prompt):
+                    captured_prompts.append(prompt)
+                    time.sleep(0.02)
+                    return {
+                        "answer": "The annual learning allowance is INR 12,000.",
+                        "usage": {"prompt_tokens": 10, "completion_tokens": 8, "total_tokens": 18},
+                    }
+
+                with patch("rag.pipeline.retrieve_chunks", return_value=retrieved), patch(
+                    "rag.pipeline.compress_context_detailed",
+                    return_value=(invalid_compressed, timings),
+                ), patch("rag.pipeline.generate_answer", side_effect=generate):
+                    result = answer_query(query)
+
+                self.assertIn("INR 12,000", result["answer"])
+                self.assertIn("INR 12,000", captured_prompts[0])
+                self.assertGreater(result["metrics"]["compressed_tokens"], 0)
+                self.assertEqual(result["metrics"]["compressed_chunks"], 1)
+                self.assertGreater(result["metrics"]["llm_generation_seconds"], 0.01)
 
     @patch("rag.normal_rag.retrieve_chunks", return_value=[])
     def test_normal_rag_refuses_when_no_chunks_are_found(self, _retrieve):
