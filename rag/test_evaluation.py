@@ -352,8 +352,17 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertEqual(row["diet_total"], 80)
         self.assertEqual(row["normal_latency"], 1.25)
         self.assertEqual(row["diet_latency"], 2.5)
-        self.assertIsNone(row["normal_quality"])
-        self.assertEqual(response.data["evaluation_summary"]["evaluated_count"], 0)
+        self.assertEqual(set(row), {
+            "question_id",
+            "normal_prompt",
+            "diet_prompt",
+            "normal_total",
+            "diet_total",
+            "normal_latency",
+            "diet_latency",
+        })
+        self.assertNotIn("evaluation_summary", response.data)
+        self.assertNotIn("quality_summary", response.data)
 
     def test_chart_api_preserves_zero_values_and_nulls_missing_metrics(self):
         run = BenchmarkRun.objects.create(summary={"question_count": 1})
@@ -384,14 +393,6 @@ class LatestBenchmarkDashboardTests(TestCase):
             "diet_total": None,
             "normal_latency": 0,
             "diet_latency": None,
-            "normal_quality": None,
-            "diet_quality": None,
-            "auto_similarity_score": None,
-            "judge_normal_score": None,
-            "judge_diet_score": None,
-            "judge_verdict": None,
-            "judge_rationale": "",
-            "quality_evaluation_status": "not_evaluated",
         }])
 
     def test_historical_completed_runs_return_their_own_chart_data(self):
@@ -420,29 +421,8 @@ class LatestBenchmarkDashboardTests(TestCase):
                 self.assertEqual(response.data["charts"][0]["question_id"], expected_question_id)
                 self.assertEqual(response.data["charts"][0]["normal_prompt"], expected_prompt)
 
-    def test_dashboard_only_displays_completed_automated_evaluations(self):
-        run = BenchmarkRun.objects.create(summary={"question_count": 3})
-        successful_scores = {
-            "correctness": 4,
-            "relevance": 5,
-            "completeness": 3,
-            "faithfulness": 4,
-            "overall_score": 4,
-            "explanations": {
-                "correctness": "Reason.",
-                "relevance": "Reason.",
-                "completeness": "Reason.",
-                "faithfulness": "Reason.",
-            },
-        }
-        successful_diet_scores = {
-            **successful_scores,
-            "correctness": 4,
-            "relevance": 5,
-            "completeness": 4,
-            "faithfulness": 5,
-            "overall_score": 4.5,
-        }
+    def test_insights_payload_omits_unused_quality_metrics(self):
+        run = BenchmarkRun.objects.create(summary={"question_count": 1})
         BenchmarkResult.objects.create(
             run=run,
             question_id="rag-001",
@@ -450,44 +430,22 @@ class LatestBenchmarkDashboardTests(TestCase):
             normal_status="answered",
             diet_status="answered",
             automated_evaluation_status="evaluated",
-            automated_evaluation={
-                "normal": successful_scores,
-                "token_diet": successful_diet_scores,
-            },
+            automated_evaluation={"normal": {"overall_score": 4}},
             quality_evaluation_status="evaluated",
             auto_similarity_score=90,
             judge_normal_score=4,
             judge_diet_score=4.5,
             judge_verdict="diet_wins",
         )
-        BenchmarkResult.objects.create(
-            run=run,
-            question_id="rag-002",
-            question="Failed",
-            normal_status="answered",
-            diet_status="answered",
-            automated_evaluation_status="failed",
-            evaluation_error="Provider unavailable",
-        )
-        BenchmarkResult.objects.create(
-            run=run,
-            question_id="rag-003",
-            question="Skipped",
-            normal_status="answered",
-            diet_status="answered",
-            automated_evaluation_status="skipped",
-        )
-        response = self.client.get("/")
-        self.assertContains(response, '<strong id="quality-evaluation-overview">1 / 3</strong>')
+
         payload = self.client.get("/api/benchmarks/latest/").data
-        summary = payload["evaluation_summary"]
-        self.assertEqual(summary["evaluated_count"], 1)
-        self.assertEqual(summary["metrics"]["correctness"]["normal"], 4)
-        self.assertEqual(summary["normal_overall"], 4)
-        self.assertEqual(summary["token_diet_overall"], 4.5)
-        self.assertEqual(payload["quality_summary"]["avg_auto_similarity"], 90)
-        self.assertEqual(payload["quality_summary"]["avg_diet_judge_score"], 4.5)
-        self.assertEqual(payload["quality_summary"]["win_tie_loss"]["diet_wins"], 1)
+        self.assertNotIn("evaluation_summary", payload)
+        self.assertNotIn("quality_summary", payload)
+        self.assertNotIn("normal_quality", payload["charts"][0])
+        self.assertNotIn("diet_quality", payload["charts"][0])
+        dashboard = self.client.get("/")
+        self.assertNotContains(dashboard, "LLM-AS-A-JUDGE")
+        self.assertNotContains(dashboard, "Run evaluation")
 
     def test_latest_completed_run_wins_over_newer_incomplete_run(self):
         complete_run = BenchmarkRun.objects.create(summary={"question_count": 1})
@@ -530,8 +488,12 @@ class LatestBenchmarkDashboardTests(TestCase):
             "No benchmark results available. Run a benchmark to view insights.",
         )
 
-    def test_dashboard_has_exact_empty_state_and_keeps_admin_accessible(self):
+    def test_dashboard_has_pipeline_empty_state_without_quality_ui(self):
         response = self.client.get("/")
-        self.assertContains(response, "No benchmark answers have been evaluated yet.")
-        self.assertContains(response, 'href="/admin/"')
+        self.assertContains(
+            response,
+            "No benchmark results available. Run a benchmark to view insights.",
+        )
+        self.assertNotContains(response, "LLM-AS-A-JUDGE")
+        self.assertNotContains(response, "Run evaluation")
         self.assertEqual(self.client.get("/admin/login/").status_code, 200)

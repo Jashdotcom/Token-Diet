@@ -92,31 +92,6 @@ textarea::placeholder, input::placeholder { color: #9aa5a5; }
 .document-status-badge.processed { background: #e8f5f1; color: var(--green-dark); }
 .document-status-badge.processing { background: #fff5e3; color: #8a641c; }
 .document-status-badge.failed { background: #fbeaea; color: #a53d3d; }
-.answer-quality-card { grid-column: 1 / -1; min-width: 0; }
-.quality-card-header, .quality-card-actions { display: flex; align-items: center; gap: 12px; }
-.quality-card-header { justify-content: space-between; margin-bottom: 15px; }
-.quality-card-header h3 { margin: 0; font-size: 16px; }
-.quality-card-actions { flex-wrap: wrap; justify-content: flex-end; }
-.quality-card-actions .button { padding: 8px 11px; }
-.button-spinner { width: 13px; height: 13px; border: 2px solid rgba(23, 131, 109, .25); border-top-color: var(--green); border-radius: 50%; animation: quality-spin .7s linear infinite; }
-.button-spinner[hidden] { display: none; }
-@keyframes quality-spin { to { transform: rotate(360deg); } }
-.quality-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 13px 0 20px; }
-.quality-kpi { min-width: 0; padding: 12px; border: 1px solid #edf1f0; border-radius: 8px; background: #fbfcfc; }
-.quality-kpi span, .quality-field-label { display: block; color: var(--muted); font-size: 10px; }
-.quality-kpi strong { display: block; margin-top: 5px; font-size: 14px; line-height: 1.35; }
-.quality-case-heading, .quality-case-row { display: grid; grid-template-columns: 58px minmax(220px, 1.8fr) minmax(145px, 1fr) minmax(105px, .75fr); align-items: center; gap: 12px; }
-.quality-case-heading { padding: 0 0 7px; color: var(--muted); font-size: 10px; font-weight: 650; }
-.quality-case-row { min-width: 0; padding: 9px 0; border-top: 1px solid #eff2f1; }
-.quality-score-pair { min-width: 0; gap: 4px; }
-.quality-score-pair .bar-name { flex-basis: 40px; }
-.quality-score-pair .bar-value { flex-basis: 48px; min-width: 48px; }
-.quality-retention, .quality-verdict { min-width: 0; }
-.quality-retention strong { display: block; font-size: 12px; font-variant-numeric: tabular-nums; }
-.verdict-badge { display: inline-flex; max-width: 100%; padding: 4px 8px; border-radius: 99px; background: #eef2f1; color: #53615f; font-size: 10px; white-space: nowrap; }
-.verdict-badge.diet-wins { background: #e8f5f1; color: var(--green-dark); }
-.verdict-badge.normal-wins { background: #edf1fb; color: #405f9f; }
-.verdict-badge.tie { background: #f2f3f3; color: #53615f; }
 .file-mark { flex: 0 0 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; background: var(--green-soft); color: var(--green-dark); font-size: 8px; font-weight: 750; }
 .document-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; }
 .document-name small { display: block; color: var(--muted); font-size: 9px; font-weight: 400; }
@@ -152,15 +127,6 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 10px
   .workspace-grid { grid-template-columns: 1fr; }
   .document-panel { order: 2; }
 }
-@media (max-width: 760px) {
-  .quality-card-header { align-items: flex-start; flex-direction: column; }
-  .quality-card-actions { justify-content: flex-start; gap: 8px; }
-  .quality-case-heading { display: none; }
-  .quality-case-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
-  .quality-case-row > .chart-label { grid-column: 1 / -1; font-weight: 650; }
-  .quality-case-row > .quality-score-pair { grid-column: 1 / -1; }
-  .quality-case-row > .quality-retention, .quality-case-row > .quality-verdict { align-self: start; }
-}
 @media (max-width: 600px) {
   .topbar { height: 58px; padding: 0 17px; gap: 18px; }
   .topbar nav { gap: 14px; font-size: 11px; }
@@ -179,7 +145,6 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 10px
   .form-controls .button { width: 100%; }
   .result-grid, .chart-grid { grid-template-columns: 1fr; }
   .document-table th, .document-table td { padding: 9px 6px; font-size: 10px; }
-  .quality-kpis { grid-template-columns: 1fr; gap: 7px; }
   .search-control input { width: 130px; }
   footer { flex-direction: column; }
 }

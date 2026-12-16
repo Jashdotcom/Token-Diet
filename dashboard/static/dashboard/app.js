@@ -257,7 +257,7 @@
     });
   }
 
-  function renderBenchmarkData(data, qualitySummary) {
+  function renderBenchmarkData(data) {
     const rows = normalizeBenchmarkRows(data);
     renderChart("prompt-chart", rows, "normal_prompt", "diet_prompt", " tokens");
     renderChart("total-chart", rows, "normal_total", "diet_total", " tokens");
@@ -271,111 +271,9 @@
         : null,
     }));
     renderReductionChart(reductionData);
-    renderAnswerQuality(qualitySummary || {}, rows);
   }
 
-  function renderQualityCases(rows) {
-    const container = document.getElementById("quality-case-list");
-    container.replaceChildren();
-    rows.forEach((item) => {
-      const row = element("div", "quality-case-row");
-      row.appendChild(element("span", "chart-label", item.question_id));
-
-      const pair = element("div", "bar-pair quality-score-pair");
-      [["judge_normal_score", "Normal", false], ["judge_diet_score", "Diet", true]]
-        .forEach(([key, label, isDiet]) => {
-          const line = element("div", "bar-line");
-          line.appendChild(element("span", "bar-name", label));
-          const track = element("span", "bar-track");
-          const score = item[key];
-          if (Number.isFinite(score) && score >= 1 && score <= 5) {
-            const fill = element("span", `bar-fill${isDiet ? " diet" : ""}`);
-            fill.style.width = `${(score / 5) * 100}%`;
-            track.appendChild(fill);
-          }
-          line.appendChild(track);
-          line.appendChild(element(
-            "span",
-            "bar-value",
-            Number.isFinite(score) ? `${score.toFixed(1)}/5` : "N/A"
-          ));
-          pair.appendChild(line);
-        });
-      row.appendChild(pair);
-
-      const retention = element("div", "quality-retention");
-      retention.appendChild(element("span", "quality-field-label", "Automated retention"));
-      const similarity = item.auto_similarity_score;
-      retention.appendChild(element(
-        "strong",
-        "",
-        Number.isFinite(similarity) ? `${similarity.toFixed(1)}%` : "N/A"
-      ));
-      row.appendChild(retention);
-
-      const verdict = element("div", "quality-verdict");
-      verdict.appendChild(element("span", "quality-field-label", "Verdict"));
-      const verdictLabels = {
-        diet_wins: "Diet wins",
-        tie: "Tie",
-        normal_wins: "Normal wins",
-      };
-      const verdictBadge = element(
-        "span",
-        `verdict-badge ${item.judge_verdict || ""}`,
-        verdictLabels[item.judge_verdict] || "N/A"
-      );
-      if (item.judge_rationale) verdictBadge.title = item.judge_rationale;
-      verdict.appendChild(verdictBadge);
-      row.appendChild(verdict);
-      container.appendChild(row);
-    });
-  }
-
-  function renderAnswerQuality(summary, rows) {
-    const evaluatedCount = Number(summary.evaluated_count) || 0;
-    const judgeEvaluatedCount = Number(summary.judge_evaluated_count) || 0;
-    const totalCases = Number(summary.total_cases) || 0;
-    document.getElementById("quality-evaluated-count").textContent =
-      `${evaluatedCount} / ${totalCases} evaluated`;
-    document.getElementById("quality-evaluation-overview").textContent =
-      `${evaluatedCount} / ${totalCases}`;
-    document.getElementById("quality-evaluation-overview-status").textContent =
-      `${judgeEvaluatedCount} judge scored · ${Number(summary.failed_count) || 0} failed`;
-
-    const emptyMessage = document.getElementById("quality-empty-message");
-    const content = document.getElementById("quality-content");
-    emptyMessage.hidden = evaluatedCount > 0;
-    content.hidden = evaluatedCount === 0;
-    emptyMessage.textContent = totalCases
-      ? "No benchmark answers have been evaluated yet. Run an evaluation to compare automated retention and judge scores."
-      : "No benchmark cases are available for answer-quality evaluation.";
-    if (evaluatedCount === 0) return;
-
-    const formatPercentage = (value) =>
-      Number.isFinite(value) ? `${value.toFixed(1)}%` : "N/A";
-    const formatScore = (value) =>
-      Number.isFinite(value) ? `${value.toFixed(2)}/5` : "N/A";
-    document.getElementById("quality-average-retention").textContent =
-      formatPercentage(summary.avg_auto_similarity);
-    document.getElementById("quality-average-judge-score").textContent =
-      `Normal ${formatScore(summary.avg_normal_judge_score)} · Diet ${formatScore(summary.avg_diet_judge_score)}`;
-    const winTieLoss = summary.win_tie_loss || {};
-    document.getElementById("quality-win-tie-loss").textContent =
-      `Diet wins ${Number(winTieLoss.diet_wins) || 0} · ties ${Number(winTieLoss.ties) || 0} · Normal wins ${Number(winTieLoss.normal_wins) || 0}`;
-    renderQualityCases(rows);
-  }
-
-  const initialQualitySummary = document.getElementById("quality-summary-data");
-  let initialQuality = {};
-  try {
-    initialQuality = initialQualitySummary
-      ? JSON.parse(initialQualitySummary.textContent || "{}")
-      : {};
-  } catch (error) {
-    console.error("Could not read the initial answer-quality data.", error);
-  }
-  renderBenchmarkData(chartData(), initialQuality);
+  renderBenchmarkData(chartData());
 
   const benchmarkLoading = document.getElementById("benchmark-loading");
   const benchmarkEmpty = document.getElementById("benchmark-empty");
@@ -412,38 +310,6 @@
     return payload;
   }
 
-  async function postBenchmarkJSON(url) {
-    let response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          "X-CSRFToken": csrfToken(),
-        },
-        body: JSON.stringify({}),
-      });
-    } catch (error) {
-      throw new Error("Could not reach the answer-quality evaluation API.");
-    }
-    let payload;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      throw new Error(
-        response.ok
-          ? "The answer-quality API returned invalid JSON."
-          : `The evaluation request failed (${response.status}).`
-      );
-    }
-    if (!response.ok) {
-      throw new Error(payload.error || payload.detail || `Evaluation request failed (${response.status}).`);
-    }
-    return payload;
-  }
-
   function setBenchmarkError(message) {
     setBenchmarkLoading(false);
     benchmarkEmpty.hidden = true;
@@ -468,7 +334,7 @@
     if (!payload.run || payload.run.status !== "completed" || !Array.isArray(payload.charts)) {
       throw new Error("The selected benchmark run is unavailable or incomplete.");
     }
-    renderBenchmarkData(payload.charts, payload.quality_summary || {});
+    renderBenchmarkData(payload.charts);
     benchmarkRunLabel.textContent =
       `Run #${payload.run.id} · ${new Date(payload.run.created_at).toLocaleString()}`;
     updateSummaryCards(payload.run.summary || {});
@@ -580,52 +446,6 @@
       if (benchmarkSelector.value) loadBenchmarkRun(benchmarkSelector.value);
     });
   }
-  const qualityRunButton = document.getElementById("run-quality-evaluation");
-  qualityRunButton.addEventListener("click", async () => {
-    const runId = benchmarkSelector && benchmarkSelector.value
-      ? benchmarkSelector.value
-      : latestCompletedRunId;
-    const statusMessage = document.getElementById("quality-run-status");
-    const spinner = document.getElementById("quality-evaluation-spinner");
-    const buttonText = document.getElementById("quality-evaluation-button-text");
-    if (!runId) {
-      statusMessage.className = "status-message error";
-      statusMessage.textContent = "Run a benchmark before evaluating answer quality.";
-      statusMessage.hidden = false;
-      return;
-    }
-
-    qualityRunButton.disabled = true;
-    spinner.hidden = false;
-    buttonText.textContent = "Evaluating…";
-    statusMessage.className = "status-message";
-    statusMessage.textContent = "Scoring automated retention and asking the judge to compare answers…";
-    statusMessage.hidden = false;
-    try {
-      const payload = await postBenchmarkJSON(
-        `/api/benchmarks/${encodeURIComponent(runId)}/evaluate-quality/`
-      );
-      renderBenchmarkRun(payload);
-      const failedCount = Number(
-        payload.quality_summary && payload.quality_summary.failed_count
-      ) || 0;
-      statusMessage.className = failedCount
-        ? "status-message error"
-        : "status-message";
-      statusMessage.textContent = failedCount
-        ? `Automated retention was calculated, but the judge failed for ${failedCount} case(s). Retry to evaluate them.`
-        : `Answer quality evaluated for ${
-          payload.quality_summary && payload.quality_summary.evaluated_count || 0
-        } case(s).`;
-    } catch (error) {
-      statusMessage.className = "status-message error";
-      statusMessage.textContent = error.message || "Answer-quality evaluation failed.";
-    } finally {
-      qualityRunButton.disabled = false;
-      spinner.hidden = true;
-      buttonText.textContent = "Run evaluation";
-    }
-  });
   document.getElementById("benchmark-retry").addEventListener("click", refreshBenchmarkRuns);
   refreshBenchmarkRuns();
   window.setInterval(refreshBenchmarkRuns, 30000);

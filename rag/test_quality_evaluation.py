@@ -3,9 +3,8 @@ import os
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import Client, TestCase
+from django.test import TestCase
 
-from dashboard.views import benchmark_quality_summary
 from rag.models import BenchmarkResult, BenchmarkRun
 from rag.quality_evaluation import (
     _validate_comparison,
@@ -127,14 +126,10 @@ class BenchmarkQualityServiceTests(TestCase):
         self.assertIn("judge unavailable", self.results[1].quality_evaluation_error)
         self.assertEqual(self.results[2].quality_evaluation_status, "skipped")
         self.assertIsNone(self.results[2].auto_similarity_score)
-
-        summary = benchmark_quality_summary(self.run)
-        self.assertEqual(summary["evaluated_count"], 2)
-        self.assertEqual(summary["judge_evaluated_count"], 1)
-        self.assertEqual(summary["total_cases"], 3)
-        self.assertEqual(summary["avg_auto_similarity"], 75)
-        self.assertEqual(summary["win_tie_loss"]["diet_wins"], 1)
-        self.assertEqual(len(summary["per_case_scores"]), 3)
+        self.assertEqual(
+            BenchmarkResult.objects.filter(auto_similarity_score__isnull=False).count(),
+            2,
+        )
 
     @patch("rag.quality_evaluation.evaluate_answer_pair")
     def test_successful_cases_are_idempotent_unless_forced(self, judge):
@@ -155,47 +150,8 @@ class BenchmarkQualityServiceTests(TestCase):
         self.assertEqual(judge.call_count, 2)
 
 
-class BenchmarkQualityEndpointTests(TestCase):
-    def setUp(self):
-        self.run = BenchmarkRun.objects.create(summary={"question_count": 1})
-        self.result = BenchmarkResult.objects.create(
-            run=self.run,
-            question_id="rag-001",
-            question="What is relevant?",
-            normal_status="answered",
-            diet_status="answered",
-            normal_answer="Normal answer.",
-            diet_answer="Diet answer.",
-        )
-        self.url = f"/api/benchmarks/{self.run.pk}/evaluate-quality/"
-
-    @patch("rag.quality_evaluation.evaluate_answer_pair", return_value=_comparison())
-    def test_post_updates_metrics_and_requires_csrf(self, judge):
-        client = Client(enforce_csrf_checks=True)
-        client.get("/")
-        token = client.cookies["csrftoken"].value
-
-        rejected = client.post(
-            self.url,
-            data=json.dumps({}),
-            content_type="application/json",
-        )
-        self.assertEqual(rejected.status_code, 403)
-        judge.assert_not_called()
-
-        response = client.post(
-            self.url,
-            data=json.dumps({}),
-            content_type="application/json",
-            HTTP_X_CSRFTOKEN=token,
-        )
-
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertEqual(payload["quality_summary"]["evaluated_count"], 1)
-        self.assertEqual(payload["quality_summary"]["judge_evaluated_count"], 1)
-        self.assertEqual(payload["charts"][0]["judge_verdict"], "diet_wins")
-        self.result.refresh_from_db()
-        self.assertEqual(self.result.quality_evaluation_status, "evaluated")
-        judge.assert_called_once()
+class BenchmarkQualityRouteRemovalTests(TestCase):
+    def test_dashboard_evaluation_route_is_removed(self):
+        response = self.client.post("/api/benchmarks/1/evaluate-quality/")
+        self.assertEqual(response.status_code, 404)
 

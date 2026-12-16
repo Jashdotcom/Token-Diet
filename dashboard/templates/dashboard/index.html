@@ -36,7 +36,6 @@
       <article class="metric-card"><span class="metric-label">Aggregate total-token reduction</span><strong id="aggregate-total-reduction">{% if summary.aggregate_total_token_reduction_percentage != None %}{{ summary.aggregate_total_token_reduction_percentage|floatformat:1 }}%{% else %}N/A{% endif %}</strong><small>Latest benchmark · calculated from token totals</small></article>
       <article class="metric-card"><span class="metric-label">Normal RAG latency</span><strong id="average-normal-latency">{% if summary.average_normal_latency_seconds != None %}{{ summary.average_normal_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Mean end-to-end response time</small></article>
       <article class="metric-card"><span class="metric-label">Token-Diet latency</span><strong id="average-token-diet-latency">{% if summary.average_token_diet_latency_seconds != None %}{{ summary.average_token_diet_latency_seconds|floatformat:2 }}s{% else %}N/A{% endif %}</strong><small>Compression overhead included</small></article>
-      <article class="metric-card"><span class="metric-label">Quality cases evaluated</span><strong id="quality-evaluation-overview">{{ quality_summary.evaluated_count }} / {{ quality_summary.total_cases }}</strong><small id="quality-evaluation-overview-status">{{ quality_summary.judge_evaluated_count }} judge scored · {{ quality_summary.failed_count }} failed</small></article>
     </section>
 
     <section class="workspace-grid">
@@ -113,33 +112,8 @@
         <article class="chart-card"><h3>Total tokens</h3><div id="total-chart" class="bar-chart"></div></article>
         <article class="chart-card"><h3>Prompt reduction</h3><div id="reduction-chart" class="bar-chart"></div></article>
         <article class="chart-card"><h3>End-to-end latency</h3><div id="latency-chart" class="bar-chart"></div></article>
-        <article class="chart-card answer-quality-card" id="answer-quality-card">
-          <div class="quality-card-header">
-            <div><p class="eyebrow">LLM-AS-A-JUDGE</p><h3>Answer quality</h3></div>
-            <div class="quality-card-actions">
-              <span id="quality-evaluated-count" class="run-label">0 / 0 evaluated</span>
-              <button id="run-quality-evaluation" class="button secondary" type="button">
-                <span id="quality-evaluation-spinner" class="button-spinner" aria-hidden="true" hidden></span>
-                <span id="quality-evaluation-button-text">Run evaluation</span>
-              </button>
-              <a class="subtle" href="/admin/">Admin</a>
-            </div>
-          </div>
-          <p id="quality-run-status" class="status-message" role="status" aria-live="polite" hidden></p>
-          <p id="quality-empty-message" class="empty-note">No benchmark answers have been evaluated yet. Run an evaluation to compare automated retention and judge scores.</p>
-          <div id="quality-content" hidden>
-            <div class="quality-kpis">
-              <div class="quality-kpi"><span>Average automated retention</span><strong id="quality-average-retention">N/A</strong></div>
-              <div class="quality-kpi"><span>Average judge score</span><strong id="quality-average-judge-score">Normal N/A · Diet N/A</strong></div>
-              <div class="quality-kpi"><span>Diet vs. Normal</span><strong id="quality-win-tie-loss">0 wins · 0 ties · 0 losses</strong></div>
-            </div>
-            <div class="quality-case-heading"><span>Test case</span><span>Judge scores</span><span>Automated retention</span><span>Verdict</span></div>
-            <div id="quality-case-list" class="quality-case-list"></div>
-          </div>
-        </article>
       </div>
       {{ chart_data|json_script:"benchmark-data" }}
-      {{ quality_summary|json_script:"quality-summary-data" }}
     </section>
 
     <section class="panel history-panel">
