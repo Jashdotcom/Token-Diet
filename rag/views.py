@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from dashboard.views import (
     benchmark_chart_data,
+    benchmark_case_questions,
     benchmark_run_options,
     benchmark_run_status,
     benchmark_runs,
@@ -142,6 +143,7 @@ class LatestBenchmarkView(APIView):
         return Response({
             "run": _serialize_benchmark_run(run) if run else None,
             "charts": benchmark_chart_data(run),
+            "case_questions": benchmark_case_questions(),
             "runs": benchmark_run_options(runs),
             "latest_completed_run_id": run.pk if run else None,
         })
@@ -185,4 +187,5 @@ class BenchmarkRunInsightsView(APIView):
         return Response({
             "run": _serialize_benchmark_run(run),
             "charts": benchmark_chart_data(run),
+            "case_questions": benchmark_case_questions(),
         })

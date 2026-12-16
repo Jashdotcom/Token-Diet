@@ -79,6 +79,20 @@ def latest_completed_benchmark_run(runs):
     )
 
 
+def benchmark_case_questions():
+    questions = {
+        item["id"]: item["question"]
+        for item in load_evaluation_dataset()
+    }
+    return [
+        {
+            "case_id": f"rag-{number:03d}",
+            "question": questions.get(f"rag-{number:03d}", ""),
+        }
+        for number in range(1, 14)
+    ]
+
+
 def benchmark_chart_data(run):
     if run is None:
         return []
@@ -89,7 +103,9 @@ def benchmark_chart_data(run):
         normal_usage = _mapping(normal_metrics.get("token_usage"))
         diet_usage = _mapping(diet_metrics.get("token_usage"))
         rows.append({
+            "case_id": result.question_id,
             "question_id": result.question_id,
+            "question": result.question or "",
             "normal_prompt": _number(normal_usage.get("prompt_tokens")),
             "diet_prompt": _number(diet_usage.get("prompt_tokens")),
             "normal_total": _number(normal_usage.get("total_tokens")),
@@ -122,6 +138,7 @@ def dashboard_home(request):
         "benchmark_run_count": len(runs),
         "summary": summary,
         "chart_data": benchmark_chart_data(latest_run),
+        "case_questions": benchmark_case_questions(),
     }
     return render(request, "dashboard/index.html", context)
 

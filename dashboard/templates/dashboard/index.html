@@ -114,6 +114,7 @@
         <article class="chart-card"><h3>End-to-end latency</h3><div id="latency-chart" class="bar-chart"></div></article>
       </div>
       {{ chart_data|json_script:"benchmark-data" }}
+      {{ case_questions|json_script:"benchmark-case-questions" }}
     </section>
 
     <section class="panel history-panel">

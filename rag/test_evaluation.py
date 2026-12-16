@@ -352,8 +352,12 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertEqual(row["diet_total"], 80)
         self.assertEqual(row["normal_latency"], 1.25)
         self.assertEqual(row["diet_latency"], 2.5)
+        self.assertEqual(row["case_id"], "rag-001")
+        self.assertEqual(row["question"], "Question")
         self.assertEqual(set(row), {
+            "case_id",
             "question_id",
+            "question",
             "normal_prompt",
             "diet_prompt",
             "normal_total",
@@ -363,6 +367,14 @@ class LatestBenchmarkDashboardTests(TestCase):
         })
         self.assertNotIn("evaluation_summary", response.data)
         self.assertNotIn("quality_summary", response.data)
+        self.assertEqual(
+            response.data["case_questions"][0],
+            {
+                "case_id": "rag-001",
+                "question": "What is Retrieval-Augmented Generation (RAG)?",
+            },
+        )
+        self.assertEqual(len(response.data["case_questions"]), 13)
 
     def test_chart_api_preserves_zero_values_and_nulls_missing_metrics(self):
         run = BenchmarkRun.objects.create(summary={"question_count": 1})
@@ -386,7 +398,9 @@ class LatestBenchmarkDashboardTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["charts"], [{
+            "case_id": "rag-zero",
             "question_id": "rag-zero",
+            "question": "Question with missing metrics",
             "normal_prompt": 0,
             "diet_prompt": None,
             "normal_total": None,
@@ -419,7 +433,10 @@ class LatestBenchmarkDashboardTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.data["run"]["id"], run_id)
                 self.assertEqual(response.data["charts"][0]["question_id"], expected_question_id)
+                self.assertEqual(response.data["charts"][0]["case_id"], expected_question_id)
+                self.assertEqual(response.data["charts"][0]["question"], expected_question_id)
                 self.assertEqual(response.data["charts"][0]["normal_prompt"], expected_prompt)
+                self.assertEqual(len(response.data["case_questions"]), 13)
 
     def test_insights_payload_omits_unused_quality_metrics(self):
         run = BenchmarkRun.objects.create(summary={"question_count": 1})
@@ -483,9 +500,14 @@ class LatestBenchmarkDashboardTests(TestCase):
         self.assertEqual(latest_response.data["run"], None)
         self.assertEqual(latest_response.data["charts"], [])
         self.assertEqual(latest_response.data["runs"], [])
+        self.assertEqual(len(latest_response.data["case_questions"]), 13)
         self.assertContains(
             self.client.get("/"),
             "No benchmark results available. Run a benchmark to view insights.",
+        )
+        self.assertContains(
+            self.client.get("/"),
+            "What is Retrieval-Augmented Generation (RAG)?",
         )
 
     def test_dashboard_has_pipeline_empty_state_without_quality_ui(self):
