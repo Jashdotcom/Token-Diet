@@ -148,6 +148,26 @@ class DocumentDashboardTests(TestCase):
         self.assertNotContains(response, "delete-confirmation")
         self.assertNotContains(response, ">Delete<")
 
+    def test_document_stats_show_failed_as_a_separate_fourth_card(self):
+        response = self.client.get("/documents/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        stats_start = content.index('<section class="metric-grid document-stats-grid"')
+        stats_end = content.index("</section>", stats_start)
+        stats_markup = content[stats_start:stats_end]
+
+        self.assertEqual(stats_markup.count('class="metric-card"'), 4)
+        label_positions = [
+            stats_markup.index(f'class="metric-label">{label}</span>')
+            for label in ("Documents", "Indexed chunks", "Processed", "Failed")
+        ]
+        self.assertEqual(label_positions, sorted(label_positions))
+        self.assertContains(response, 'id="failed-count">0</strong>')
+        self.assertContains(response, 'id="failed-subtext">Failed to process</small>')
+        self.assertNotContains(response, "Processing / failed")
+        self.assertNotContains(response, "processing-count")
+        self.assertNotContains(response, "uploaded-count")
+
     def test_dashboard_home_has_no_login_navigation(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)

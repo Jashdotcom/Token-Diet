@@ -37,6 +37,7 @@ h3 { font-size: 13px; }
 .button.primary:disabled { opacity: .6; cursor: wait; }
 .button.secondary { background: white; border: 1px solid var(--line); font-size: 12px; }
 .metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.document-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .metric-card, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); }
 .metric-card { min-height: 111px; padding: 16px 17px; }
 .metric-card strong { display: block; font-size: 25px; letter-spacing: -.7px; line-height: 1.2; margin: 8px 0 5px; }
@@ -142,6 +143,7 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 10px
 
 @media (max-width: 900px) {
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .document-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .benchmark-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace-grid { grid-template-columns: 1fr; }
   .document-panel { order: 2; }
@@ -153,6 +155,7 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 10px
   .page { padding: 26px 15px 20px; }
   .page-heading { align-items: start; flex-direction: column; }
   .metric-grid { gap: 8px; }
+  .document-stats-grid { grid-template-columns: 1fr; }
   .metric-card { min-height: 105px; padding: 13px; }
   .metric-card strong { font-size: 22px; }
   .panel { padding: 16px; }

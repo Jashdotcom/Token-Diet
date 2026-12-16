@@ -43,12 +43,10 @@
       Number(stats.chunk_count) || 0;
     document.getElementById("processed-count").textContent =
       Number(counts.processed) || 0;
-    document.getElementById("processing-count").textContent =
-      Number(counts.processing) || 0;
-    document.getElementById("failed-count").textContent =
-      Number(counts.failed) || 0;
-    document.getElementById("uploaded-count").textContent =
-      Number(counts.uploaded) || 0;
+    const failedCount = Number(counts.failed) || 0;
+    document.getElementById("failed-count").textContent = failedCount;
+    document.getElementById("failed-subtext").textContent =
+      failedCount > 0 ? "Needs attention" : "Failed to process";
   }
 
   function renderDocuments() {
