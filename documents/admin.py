@@ -1,8 +1,15 @@
 
+import logging
+
+from django import forms
 from django.contrib import admin, messages
+from django.db import models
 
 from .models import Document, Chunk
 from .ingestion import ingest_document
+
+
+logger = logging.getLogger(__name__)
 
 
 @admin.register(Document)
@@ -10,6 +17,9 @@ class DocumentAdmin(admin.ModelAdmin):
     list_display = ("id", "title", "file_type", "status", "uploaded_at")
     search_fields = ("title",)
     list_filter = ("status", "file_type")
+    formfield_overrides = {
+        models.FileField: {"widget": forms.FileInput},
+    }
 
     def save_model(self, request, obj, form, change):
         # New documents always need processing.
@@ -38,10 +48,11 @@ class DocumentAdmin(admin.ModelAdmin):
                     messages.SUCCESS,
                 )
 
-            except Exception as error:
+            except Exception:
+                logger.exception("Document %s failed during admin ingestion.", obj.pk)
                 self.message_user(
                     request,
-                    f"Document saved, but processing failed: {error}",
+                    "Document saved, but processing failed. Please check server logs.",
                     messages.ERROR,
                 )
 

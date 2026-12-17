@@ -1,0 +1,22 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}Account | Token-Diet{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'dashboard/style.css' %}">
+  <link rel="stylesheet" href="{% static 'dashboard/auth.css' %}">
+  <script defer src="{% static 'dashboard/auth.js' %}"></script>
+</head>
+<body class="auth-page">
+  <main class="auth-layout">
+    <a class="brand auth-brand" href="/">Token<span>-Diet</span></a>
+    <section class="auth-card">
+      {% block content %}{% endblock %}
+    </section>
+    <p class="auth-footnote">Private workspace · Your documents stay protected</p>
+  </main>
+</body>
+</html>

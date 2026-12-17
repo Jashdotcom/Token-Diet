@@ -3,7 +3,10 @@ from pathlib import Path
 from rest_framework import serializers
 from .models import Document
 
+
 class DocumentSerializer(serializers.ModelSerializer):
+    file = serializers.FileField(write_only=True)
+
     def validate_file(self, value):
         allowed_extensions = {".pdf", ".txt", ".docx"}
         extension = Path(value.name).suffix.lower()

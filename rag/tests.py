@@ -3,6 +3,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -304,8 +305,20 @@ class ManualEvaluationFormTests(TestCase):
 
 
 class DashboardApiTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="rag-api-test-user",
+            password="Tundra!Amber-River-82",
+        )
+        self.client.force_login(self.user)
+
+    def authenticated_api_client(self, **kwargs):
+        client = APIClient(**kwargs)
+        client.force_login(self.user)
+        return client
+
     def test_query_api_validates_and_persists_results(self):
-        client = APIClient()
+        client = self.authenticated_api_client()
         with patch(
             "rag.views.normal_rag",
             return_value={"answer": "answer", "metrics": {"token_usage": {"total_tokens": 3}}},
@@ -321,7 +334,7 @@ class DashboardApiTests(TestCase):
         self.assertEqual(response.data["answer"], "answer")
 
     def test_repeated_query_updates_matching_history_entry(self):
-        client = APIClient()
+        client = self.authenticated_api_client()
         answers = [
             {"answer": "first answer", "metrics": {}},
             {"answer": "latest answer", "metrics": {}},
@@ -359,7 +372,7 @@ class DashboardApiTests(TestCase):
         self.assertEqual(QueryHistory.objects.count(), 2)
 
     def test_query_history_returns_latest_row_per_normalized_question_and_mode(self):
-        client = APIClient()
+        client = self.authenticated_api_client()
         question = "How many paid annual leave days does an employee receive?"
         older = QueryHistory.objects.create(
             question=question,
@@ -391,13 +404,13 @@ class DashboardApiTests(TestCase):
         self.assertIn(other_mode.pk, {item["id"] for item in response.data})
 
     def test_empty_query_history_returns_an_empty_list(self):
-        response = APIClient().get("/api/history/")
+        response = self.authenticated_api_client().get("/api/history/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [])
 
     def test_query_api_rejects_invalid_mode_and_empty_query(self):
-        client = APIClient()
+        client = self.authenticated_api_client()
         self.assertEqual(
             client.post("/api/query/", {"query": "  "}, format="json").status_code,
             400,
@@ -412,7 +425,7 @@ class DashboardApiTests(TestCase):
         )
 
     def test_compare_mode_runs_pipelines_independently_and_returns_both(self):
-        client = APIClient()
+        client = self.authenticated_api_client()
         normal = {"answer": "Normal answer", "metrics": {"response_time_seconds": 1}}
         diet = {"answer": "Diet answer", "metrics": {"response_time_seconds": 2}}
         with patch("rag.views.normal_rag", return_value=normal) as normal_pipeline, patch(
@@ -430,7 +443,7 @@ class DashboardApiTests(TestCase):
         diet_pipeline.assert_called_once()
 
     def test_query_api_returns_clear_error_when_a_pipeline_fails(self):
-        client = APIClient()
+        client = self.authenticated_api_client()
         with patch("rag.views.normal_rag", side_effect=RuntimeError("provider unavailable")):
             response = client.post(
                 "/api/query/",
@@ -447,7 +460,7 @@ class DashboardApiTests(TestCase):
         self.assertContains(response, "N/A")
 
     def test_csrf_is_required_for_query_submission(self):
-        client = APIClient(enforce_csrf_checks=True)
+        client = self.authenticated_api_client(enforce_csrf_checks=True)
         client.get("/")
         response = client.post(
             "/api/query/",

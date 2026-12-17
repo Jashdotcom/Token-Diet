@@ -9,7 +9,8 @@ def ingest_document(document):
     document.save(update_fields=["status"])
 
     try:
-        text = extract_text(document.file.path)
+        with document.file.open("rb") as uploaded_file:
+            text = extract_text(uploaded_file, name=document.file.name)
         if not text or not text.strip():
             raise ValueError("The uploaded file contains no extractable text.")
         chunks = chunk_text(text)

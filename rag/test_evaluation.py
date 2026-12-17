@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
@@ -321,6 +322,13 @@ class BenchmarkStorageTests(TestCase):
 
 
 class LatestBenchmarkDashboardTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="benchmark-api-test-user",
+            password="Tundra!Amber-River-82",
+        )
+        self.client.force_login(self.user)
+
     def test_latest_endpoint_uses_stored_tokens_and_end_to_end_latency(self):
         run = BenchmarkRun.objects.create(summary={"question_count": 1})
         BenchmarkResult.objects.create(

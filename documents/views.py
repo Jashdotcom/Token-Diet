@@ -57,13 +57,16 @@ class DocumentViewSet(
         document = serializer.save()
         try:
             ingest_document(document)
-        except Exception as error:
+        except Exception:
             logger.exception("Document %s failed during ingestion.", document.pk)
             document.refresh_from_db()
             return Response(
                 {
                     "document": self.get_serializer(document).data,
-                    "error": f"Document was uploaded but processing failed: {error}",
+                    "error": (
+                        "Document was uploaded but processing failed. "
+                        "Please try again or contact support."
+                    ),
                 },
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )

@@ -1,11 +1,213 @@
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
 from dashboard.views import benchmark_insights_summary
 from rag.models import BenchmarkResult, BenchmarkRun
 
 
-class BenchmarkInsightsTests(TestCase):
+class AuthenticatedTestCase(TestCase):
     def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="workspace-user",
+            password="Tundra!Amber-River-82",
+        )
+        self.client.force_login(self.user)
+
+
+class AuthenticationTests(TestCase):
+    valid_password = "Tundra!Amber-River-82"
+
+    def signup_data(self, **overrides):
+        data = {
+            "username": "new-workspace-user",
+            "email": "new-user@example.com",
+            "password1": self.valid_password,
+            "password2": self.valid_password,
+        }
+        data.update(overrides)
+        return data
+
+    def test_anonymous_pages_redirect_to_login_and_auth_pages_are_public(self):
+        for path in ("/", "/documents/"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertRedirects(
+                    response,
+                    f"/accounts/login/?next={path}",
+                    fetch_redirect_response=False,
+                )
+
+        self.assertEqual(self.client.get("/accounts/login/").status_code, 200)
+        signup_page = self.client.get("/accounts/signup/")
+        self.assertEqual(signup_page.status_code, 200)
+        self.assertContains(signup_page, "auth.css")
+
+        from django.contrib.staticfiles import finders
+
+        self.assertIsNotNone(finders.find("dashboard/auth.css"))
+
+    def test_admin_keeps_its_own_staff_authentication(self):
+        self.assertEqual(self.client.get("/admin/login/").status_code, 200)
+        self.assertRedirects(
+            self.client.get("/admin/"),
+            "/admin/login/?next=/admin/",
+            fetch_redirect_response=False,
+        )
+
+    def test_anonymous_api_requests_are_denied(self):
+        from rest_framework.test import APIClient
+
+        client = APIClient()
+        responses = [
+            client.get("/api/document/"),
+            client.get("/api/document/1/"),
+            client.get("/api/document/stats/"),
+            client.get("/api/benchmarks/latest/"),
+            client.get("/api/history/"),
+            client.post(
+                "/api/query/",
+                {"query": "private question", "mode": "normal"},
+                format="json",
+            ),
+            client.post(
+                "/api/document/",
+                {
+                    "title": "Private document",
+                    "file_type": "txt",
+                    "file": SimpleUploadedFile("private.txt", b"private content"),
+                },
+                format="multipart",
+            ),
+            client.patch(
+                "/api/document/1/",
+                {"title": "Changed"},
+                format="json",
+            ),
+        ]
+
+        self.assertEqual([response.status_code for response in responses], [403] * 8)
+
+    def test_signup_creates_hashed_user_logs_in_and_redirects_home(self):
+        response = self.client.post("/accounts/signup/", self.signup_data())
+
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+        user = get_user_model().objects.get(username="new-workspace-user")
+        self.assertEqual(user.email, "new-user@example.com")
+        self.assertTrue(user.check_password(self.valid_password))
+        self.assertNotEqual(user.password, self.valid_password)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_signup_rejects_duplicate_username_and_email(self):
+        get_user_model().objects.create_user(
+            username="taken-user",
+            email="taken@example.com",
+            password=self.valid_password,
+        )
+
+        duplicate_username = self.client.post(
+            "/accounts/signup/",
+            self.signup_data(username="taken-user"),
+        )
+        self.assertEqual(duplicate_username.status_code, 200)
+        self.assertIn("username", duplicate_username.context["form"].errors)
+
+        duplicate_email = self.client.post(
+            "/accounts/signup/",
+            self.signup_data(
+                username="another-user",
+                email="TAKEN@example.com",
+            ),
+        )
+        self.assertEqual(duplicate_email.status_code, 200)
+        self.assertIn("email", duplicate_email.context["form"].errors)
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_signup_rejects_invalid_email_password_and_confirmation(self):
+        invalid_email = self.client.post(
+            "/accounts/signup/",
+            self.signup_data(email="not-an-email"),
+        )
+        self.assertIn("email", invalid_email.context["form"].errors)
+
+        invalid_password = self.client.post(
+            "/accounts/signup/",
+            self.signup_data(password1="123", password2="123"),
+        )
+        self.assertIn("password2", invalid_password.context["form"].errors)
+
+        mismatched_password = self.client.post(
+            "/accounts/signup/",
+            self.signup_data(password2="Different!Password-91"),
+        )
+        self.assertIn("password2", mismatched_password.context["form"].errors)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_login_accepts_credentials_and_safe_next_path(self):
+        get_user_model().objects.create_user(
+            username="existing-user",
+            password=self.valid_password,
+        )
+
+        response = self.client.post(
+            "/accounts/login/?next=/documents/",
+            {
+                "username": "existing-user",
+                "password": self.valid_password,
+                "next": "/documents/",
+            },
+        )
+
+        self.assertRedirects(response, "/documents/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get("/documents/").status_code, 200)
+
+    def test_login_rejects_invalid_credentials_and_unsafe_next(self):
+        get_user_model().objects.create_user(
+            username="existing-user",
+            password=self.valid_password,
+        )
+
+        invalid = self.client.post(
+            "/accounts/login/",
+            {"username": "existing-user", "password": "wrong-password"},
+        )
+        self.assertEqual(invalid.status_code, 200)
+        self.assertTrue(invalid.context["form"].errors)
+
+        unsafe_next = self.client.post(
+            "/accounts/login/?next=https://attacker.example/",
+            {
+                "username": "existing-user",
+                "password": self.valid_password,
+                "next": "https://attacker.example/",
+            },
+        )
+        self.assertRedirects(unsafe_next, "/", fetch_redirect_response=False)
+
+    def test_logout_requires_post_and_ends_the_session(self):
+        user = get_user_model().objects.create_user(
+            username="existing-user",
+            password=self.valid_password,
+        )
+        self.client.force_login(user)
+
+        self.assertEqual(self.client.get("/accounts/logout/").status_code, 405)
+        response = self.client.post("/accounts/logout/")
+        self.assertRedirects(
+            response,
+            "/accounts/login/",
+            fetch_redirect_response=False,
+        )
+        self.assertRedirects(
+            self.client.get("/"),
+            "/accounts/login/?next=/",
+            fetch_redirect_response=False,
+        )
+
+
+class BenchmarkInsightsTests(AuthenticatedTestCase):
+    def setUp(self):
+        super().setUp()
         self.run = BenchmarkRun.objects.create(
             summary={"question_count": 13},
         )
@@ -99,7 +301,7 @@ class BenchmarkInsightsTests(TestCase):
         self.assertNotContains(response, "undefined")
 
 
-class EmptyDashboardTests(TestCase):
+class EmptyDashboardTests(AuthenticatedTestCase):
     def test_empty_dashboard_and_benchmark_api_return_safe_empty_values(self):
         page = self.client.get("/")
         self.assertEqual(page.status_code, 200)

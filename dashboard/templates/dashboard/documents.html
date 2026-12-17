@@ -15,6 +15,10 @@
       <a href="/">Overview</a>
       <a class="active" href="/documents/">Documents</a>
     </nav>
+    <form class="logout-form" method="post" action="{% url 'logout' %}">
+      {% csrf_token %}
+      <button class="logout-button" type="submit">Log out</button>
+    </form>
     <span class="system-state"><i></i> RAG workspace</span>
   </header>
 

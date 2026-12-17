@@ -1,0 +1,35 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Log in | Token-Diet{% endblock %}
+
+{% block content %}
+<p class="eyebrow">WELCOME BACK</p>
+<h1>Log in to your workspace</h1>
+<p class="auth-intro">Continue working with your private Token-Diet knowledge base.</p>
+
+<form method="post" class="auth-form">
+  {% csrf_token %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {% if form.non_field_errors %}
+    <div class="auth-alert" role="alert">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <div class="auth-field">
+    <label for="{{ form.username.id_for_label }}">Username</label>
+    {{ form.username }}
+    {% for error in form.username.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  </div>
+  <div class="auth-field">
+    <label for="{{ form.password.id_for_label }}">Password</label>
+    <div class="password-control">
+      {{ form.password }}
+      <button class="password-toggle" type="button" data-password-toggle="{{ form.password.id_for_label }}" aria-label="Show password">Show</button>
+    </div>
+    {% for error in form.password.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <button class="button primary auth-submit" type="submit">Log in <span aria-hidden="true">→</span></button>
+</form>
+
+<p class="auth-switch">New to Token-Diet? <a href="{% url 'signup' %}">Create an account</a></p>
+{% endblock %}
